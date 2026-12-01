@@ -371,6 +371,179 @@ function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow,
 }
 
 /**
+ * Load the signatures of several timesheets in one query.
+ *
+ * A signatory marked absent counts as done, as for the lock of the timesheet (SaturneSignature::checkSignatoriesSignatures()).
+ *
+ * @param  int[] $timeSheetIDs IDs of the timesheets.
+ * @return array<int, array{missing: int, last_date: int, signatories: array<int, array{name: string, role: string, state: string, date: int}>}> Signatures by timesheet ID.
+ * @throws Exception
+ */
+function timesheet_get_signature_states(array $timeSheetIDs): array
+{
+    global $db;
+
+    $timeSheetIDs = array_filter(array_map('intval', $timeSheetIDs));
+    if (empty($timeSheetIDs)) {
+        return [];
+    }
+
+    dol_include_once('/saturne/class/saturnesignature.class.php');
+
+    $states = [];
+
+    $sql  = 'SELECT s.fk_object, s.role, s.status, s.attendance, s.firstname, s.lastname, s.signature_date';
+    $sql .= ' FROM ' . MAIN_DB_PREFIX . 'saturne_object_signature AS s';
+    $sql .= " WHERE s.object_type = 'timesheet' AND s.status > 0";
+    $sql .= ' AND s.fk_object IN (' . implode(',', $timeSheetIDs) . ')';
+    $sql .= ' ORDER BY s.fk_object ASC, s.rowid ASC';
+
+    $resql = $db->query($sql);
+    if (!$resql) {
+        return [];
+    }
+
+    while ($obj = $db->fetch_object($resql)) {
+        $timeSheetID = (int) $obj->fk_object;
+        if (!isset($states[$timeSheetID])) {
+            $states[$timeSheetID] = ['missing' => 0, 'last_date' => 0, 'signatories' => []];
+        }
+
+        $signatureDate = !empty($obj->signature_date) ? (int) $db->jdate($obj->signature_date) : 0;
+        if ((int) $obj->status == SaturneSignature::STATUS_SIGNED) {
+            $state = 'signed';
+            $states[$timeSheetID]['last_date'] = max($states[$timeSheetID]['last_date'], $signatureDate);
+        } elseif ((int) $obj->attendance == SaturneSignature::ATTENDANCE_ABSENT) {
+            $state = 'absent';
+        } else {
+            $state = 'pending';
+            $states[$timeSheetID]['missing']++;
+        }
+
+        $states[$timeSheetID]['signatories'][] = [
+            'name'  => trim($obj->firstname . ' ' . $obj->lastname),
+            'role'  => (string) $obj->role,
+            'state' => $state,
+            'date'  => $signatureDate,
+        ];
+    }
+    $db->free($resql);
+
+    return $states;
+}
+
+/**
+ * Render the signature cell of an employee row on the timesheets page.
+ *
+ * Signed by all: a check. Validated and waiting for signatures: a person with the number of missing signatures.
+ * No timesheet, no signatory or a draft timesheet: an empty cell.
+ *
+ * @param  TimeSheet $object         Timesheet of the employee for the month, id 0 when there is none.
+ * @param  array     $signatureState Signatures of the timesheet, see timesheet_get_signature_states().
+ * @return string                    HTML output.
+ */
+function timesheet_render_signature_cell(TimeSheet $object, array $signatureState): string
+{
+    global $langs;
+
+    $signatories = $signatureState['signatories'] ?? [];
+    $missing     = (int) ($signatureState['missing'] ?? 0);
+
+    if ($object->id <= 0 || empty($signatories) || ($missing > 0 && $object->status == TimeSheet::STATUS_DRAFT)) {
+        return '<div class="ts-emp-follow ts-emp-sign is-empty"></div>';
+    }
+
+    $isSigned = ($missing === 0);
+    $url      = dol_buildpath('/saturne/view/saturne_attendants.php', 1) . '?module_name=DoliSIRH&object_type=timesheet&document_type=TimeSheetDocument&attendant_table_mode=simple&id=' . (int) $object->id;
+
+    $out  = '<a class="ts-emp-follow ts-emp-sign ' . ($isSigned ? 'is-signed' : 'is-pending') . '" href="' . dol_escape_htmltag($url) . '">';
+    if ($isSigned) {
+        $out .= '<i class="fas fa-check"></i>';
+    } else {
+        $out .= '<i class="fas fa-user"></i>';
+        $out .= '<span class="ts-emp-follow-badge">' . $missing . '</span>';
+    }
+
+    // Hover tooltip with the state of each signatory
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($object->ref) . '</span>';
+    if ($isSigned) {
+        $statusText = $langs->transnoentities('TimeSheetSignedByAll');
+        if ($signatureState['last_date'] > 0) {
+            $statusText .= ' ' . $langs->transnoentities('TimeSheetOnDate', dol_print_date($signatureState['last_date'], '%d/%m', 'tzuserrel'));
+        }
+        $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($statusText) . '</span>';
+    } else {
+        $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSignaturesMissing', $missing)) . '</span>';
+    }
+    $out .= '</div>';
+
+    foreach ($signatories as $signatory) {
+        if ($signatory['state'] === 'signed') {
+            $stateText = $langs->transnoentities('Signed') . ($signatory['date'] > 0 ? ' ' . $langs->transnoentities('TimeSheetOnDate', dol_print_date($signatory['date'], 'day', 'tzuserrel')) : '');
+        } elseif ($signatory['state'] === 'absent') {
+            $stateText = $langs->transnoentities('Absent');
+        } else {
+            $stateText = $langs->transnoentities('PendingSignature');
+        }
+
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($signatory['name'] . ' (' . $langs->transnoentities($signatory['role']) . ')') . '</span>';
+        $out .= '<span class="ts-cal-tt-right ts-emp-follow-' . $signatory['state'] . '">' . dol_escape_htmltag($stateText) . '</span>';
+        $out .= '</div>';
+    }
+
+    $out .= '</div>';
+    $out .= '</a>';
+
+    return $out;
+}
+
+/**
+ * Render the "transmitted" cell of an employee row on the timesheets page: date the timesheet was made, empty without timesheet.
+ *
+ * @param  TimeSheet $object     Timesheet of the employee for the month, id 0 when there is none, with its date_creation.
+ * @param  string    $authorName Name of the user who made the timesheet.
+ * @return string                HTML output.
+ */
+function timesheet_render_sent_cell(TimeSheet $object, string $authorName): string
+{
+    global $langs;
+
+    $madeDate = (int) $object->date_creation;
+    if ($object->id <= 0 || $madeDate <= 0) {
+        return '<div class="ts-emp-follow ts-emp-sent is-empty"></div>';
+    }
+
+    $url = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?id=' . (int) $object->id;
+
+    $out  = '<a class="ts-emp-follow ts-emp-sent is-sent" href="' . dol_escape_htmltag($url) . '">';
+    $out .= '<i class="fas fa-paper-plane"></i>';
+    $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetOnDate', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($object->ref) . '</span>';
+    $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSentOn', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    $out .= '</div>';
+    $out .= '<div class="ts-cal-tt-row">';
+    $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('DateCreation')) . '</span>';
+    $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag(dol_print_date($madeDate, 'dayhour', 'tzuserrel')) . '</span>';
+    $out .= '</div>';
+    if ($authorName !== '') {
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('Author')) . '</span>';
+        $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag($authorName) . '</span>';
+        $out .= '</div>';
+    }
+    $out .= '</div>';
+    $out .= '</a>';
+
+    return $out;
+}
+
+/**
  * Check if a user has logged time on days outside their declared working hours schedule
  * (e.g. Saturday or Sunday when schedule_<day> / workinghours_<day> are empty or 0).
  *
