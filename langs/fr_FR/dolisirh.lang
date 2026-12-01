@@ -258,6 +258,12 @@ UserAssign                         = Utilisateur assigné
 ConsumedWorkingDayMonth            = Nombre de jour pointés :
 ExpectedWorkingDayMonth            = Nombre de jours ouvrés :
 ExpectedWorkingHoursMonthTimeSheet = Heures de travail prévues (%s - %s)
+TimeSheetSignedColumn              = Signée
+TimeSheetSentColumn                = Transmise
+TimeSheetSignedByAll               = Signée par tous
+TimeSheetSignaturesMissing         = %s signature(s) manquante(s)
+TimeSheetOnDate                    = le %s
+TimeSheetSentOn                    = Transmise le %s
 TimesheetsCategoriesArea           = Espace des tags/catégories des navettes
 
 
