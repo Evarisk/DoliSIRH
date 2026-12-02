@@ -233,7 +233,7 @@ class InterfaceDoliSIRHTriggers extends DolibarrTriggers
                 break;
 
             case 'BILL_CREATE':
-                $categories = GETPOST('categories', 'array:int');
+                $categories = GETPOST('dolisirh_categories', 'array:int');
                 $object->setCategoriesCommon($categories, 'facture', false);
                 break;
 
