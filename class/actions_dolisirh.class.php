@@ -1282,7 +1282,7 @@ class ActionsDoliSIRH
             return [];
         }
 
-        return GETPOST('search_category_' . $type . '_list', 'array:int');
+        return array_map('intval', GETPOST('search_category_' . $type . '_list', 'array'));
     }
 
     /**
