@@ -140,7 +140,7 @@ print load_fiche_titre($title, $linkback, 'title_setup');
 
 // Configuration header.
 $head = dolisirh_admin_prepare_head();
-print dol_get_fiche_head($head, 'projecttasks', $title, -1, 'dolisirh_color@dolisirh');
+print saturne_get_tabs_head($head, 'projecttasks', $title, 'dolisirh_color@dolisirh');
 
 // Project.
 print load_fiche_titre($langs->transnoentities('HRProject'), '', 'project');
