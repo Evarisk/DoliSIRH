@@ -26,6 +26,9 @@ DoliSIRHDescriptionLong = Simplification de la gestion du temps. <br> Générati
 # Config page - Page d'administration
 #
 
+# Tab groups - Groupes d'onglets
+TabGroupTimeSpent = Temps passé
+
 # Projects and tasks - Projets et tâches
 HRProject                           = Projet Ressources Humaines
 ProjectsAndTasks                    = Projets et tâches
