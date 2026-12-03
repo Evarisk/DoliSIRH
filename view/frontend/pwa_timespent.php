@@ -135,6 +135,14 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 <main class="dolisirh-pwa-main ts-card" id="dolisirh-pwa-app" data-ajax-url="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF']); ?>" style="<?php echo dol_escape_htmltag(dolisirh_time_spent_color_vars()); ?>">
 	<input type="hidden" name="token" id="dolisirh-pwa-token" value="<?php echo newToken(); ?>">
 
+	<?php
+	// "Install the application" banner, absent with a Saturne older than the template
+	$saturnePwaInstallTpl = dol_buildpath('/saturne/core/tpl/frontend/saturne_pwa_install.tpl.php');
+	if (file_exists($saturnePwaInstallTpl)) {
+		require_once $saturnePwaInstallTpl;
+	}
+	?>
+
 	<!-- 3-Tab Mode Switcher: Pointer / Semaine / Mensuel -->
 	<div class="ts-mode-switch" role="tablist">
 		<button type="button" id="pwa-mode-project" class="ts-mode-btn" data-mode="project" role="tab" aria-selected="false">
