@@ -324,9 +324,13 @@ foreach ($employees as $empID => $empUser) {
     // Right horizontal strip of daily calendar cards for this employee.
     print timesheet_render_daily_calendar($empTimeSheet, $firstDayToShow, $lastDayToShow, $empWorkingHours);
 
-    // Follow-up of the timesheet: signatures, then last sending by email
+    // Follow-up of the timesheet: signatures, then the date it was made, or a button to make it when there is none
     print timesheet_render_signature_cell($empTimeSheet, $signatureStates[$empTimeSheet->id] ?? []);
-    print timesheet_render_sent_cell($empTimeSheet, $timesheetAuthors[$empTimeSheet->id] ?? '');
+    if ($empTimeSheet->id > 0) {
+        print timesheet_render_sent_cell($empTimeSheet, $timesheetAuthors[$empTimeSheet->id] ?? '');
+    } else {
+        print timesheet_render_create_cell($empUser, $year, $month);
+    }
 
     print '</div>';
 }
