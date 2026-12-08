@@ -708,6 +708,24 @@
       font-size: 13px;
     }
 
+    /* No timesheet yet: a dashed button to make it, greyed until it can be made */
+    &.is-create,
+    &.is-create-disabled {
+      border-style: dashed;
+      background: #ffffff;
+      font-size: 13px;
+    }
+
+    &.is-create {
+      border-color: #93c5fd;
+      color: #1d4ed8 !important;
+    }
+
+    &.is-create-disabled {
+      color: #94a3b8 !important;
+      cursor: not-allowed;
+    }
+
     &:hover {
       z-index: 30;
 

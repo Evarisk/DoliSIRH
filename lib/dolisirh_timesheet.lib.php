@@ -561,6 +561,75 @@ function timesheet_render_sent_cell(TimeSheet $object, string $authorName): stri
 }
 
 /**
+ * Render the "transmitted" cell of an employee without timesheet for the month: a button to make it.
+ *
+ * The button opens the creation form filled with the employee, the month and the label, and the form comes back to the
+ * timesheets page. Shown to the users who can create timesheets. Greyed out until the timesheet of the month can be made,
+ * when the end date is checked (DOLISIRH_TIMESHEET_CHECK_DATE_END).
+ *
+ * @param  User   $employee Employee of the row.
+ * @param  int    $year     Year shown by the page.
+ * @param  int    $month    Month shown by the page.
+ * @return string           HTML output.
+ */
+function timesheet_render_create_cell(User $employee, int $year, int $month): string
+{
+    global $langs, $user;
+
+    // An external user cannot be assigned to a timesheet (filter of the field fk_user_assign)
+    if (!$user->hasRight('dolisirh', 'timesheet', 'write') || !empty($employee->socid)) {
+        return '<div class="ts-emp-follow ts-emp-sent is-empty"></div>';
+    }
+
+    $firstDay   = dol_get_first_day($year, $month);
+    $lastDay    = dol_get_last_day($year, $month);
+    $monthLabel = dol_print_date($firstDay, '%B %Y');
+    $fullName   = $employee->getFullName($langs, 0, 0);
+
+    $creationStartDate = timesheet_get_creation_start_date($lastDay);
+    $isCreatable       = !getDolGlobalInt('DOLISIRH_TIMESHEET_CHECK_DATE_END') || $creationStartDate <= dol_now();
+
+    if ($isCreatable) {
+        $backToPage = dol_buildpath('/dolisirh/view/timesheet/timesheet_page.php', 1) . '?year=' . $year . '&month=' . $month;
+        $firstDate  = dol_getdate($firstDay);
+        $lastDate   = dol_getdate($lastDay);
+        $url        = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?' . http_build_query([
+            'action'              => 'create',
+            'fk_user_assign'      => (int) $employee->id,
+            'label'               => $langs->transnoentities('TimeSheet') . ' ' . $monthLabel . ' ' . $fullName,
+            'date_startday'       => $firstDate['mday'],
+            'date_startmonth'     => $firstDate['mon'],
+            'date_startyear'      => $firstDate['year'],
+            'date_endday'         => $lastDate['mday'],
+            'date_endmonth'       => $lastDate['mon'],
+            'date_endyear'        => $lastDate['year'],
+            'backtopage'          => $backToPage,
+            'backtopageforcancel' => $backToPage,
+        ], '', '&');
+
+        $out     = '<a class="ts-emp-follow ts-emp-sent is-create" href="' . dol_escape_htmltag($url) . '">';
+        $rowText = $langs->transnoentities('TimeSheetCreateFor', $monthLabel, $fullName);
+    } else {
+        $out     = '<div class="ts-emp-follow ts-emp-sent is-create-disabled">';
+        $rowText = $langs->transnoentities('TimeSheetCreatableFrom', dol_print_date($creationStartDate, 'day'));
+    }
+
+    $out .= '<i class="fas fa-plus"></i>';
+    $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetCreate')) . '</span>';
+
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($fullName) . '</span>';
+    $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('NoTimeSheet')) . '</span>';
+    $out .= '</div>';
+    $out .= '<div class="ts-cal-tt-row"><span class="ts-cal-tt-left">' . dol_escape_htmltag($rowText) . '</span></div>';
+    $out .= '</div>';
+    $out .= ($isCreatable ? '</a>' : '</div>');
+
+    return $out;
+}
+
+/**
  * Check if a user has logged time on days outside their declared working hours schedule
  * (e.g. Saturday or Sunday when schedule_<day> / workinghours_<day> are empty or 0).
  *

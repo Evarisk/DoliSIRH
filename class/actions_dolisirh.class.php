@@ -753,7 +753,8 @@ class ActionsDoliSIRH
 		if ($this->getActiveContext($parameters, ['timesheetcard']) && GETPOST('action') == 'create') {
 			?>
 			<script>
-				$('.field_fk_soc').find($('.butActionNew')).attr('href', $('.field_fk_soc').find($('.butActionNew')).attr('href').replace('fk_societe', 'fk_soc'))
+				// The core leaves out the button to create a third party when the form has a backtopage
+				$('.field_fk_soc .butActionNew').attr('href', function (index, href) { return href.replace('fk_societe', 'fk_soc'); });
 			</script>
 			<?php
 		}

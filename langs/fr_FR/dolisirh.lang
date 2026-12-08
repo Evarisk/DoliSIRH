@@ -267,6 +267,10 @@ TimeSheetSignedByAll               = Signée par tous
 TimeSheetSignaturesMissing         = %s signature(s) manquante(s)
 TimeSheetOnDate                    = le %s
 TimeSheetSentOn                    = Transmise le %s
+NoTimeSheet                        = Aucune navette
+TimeSheetCreate                    = Créer
+TimeSheetCreateFor                 = Créer la navette de %s pour %s
+TimeSheetCreatableFrom             = Création possible à partir du %s
 TimesheetsCategoriesArea           = Espace des tags/catégories des navettes
 
 
