@@ -120,6 +120,15 @@ $labels = [
 	'total'          => $langs->transnoentities('Total'),
 	'noProject'      => $langs->transnoentities('PwaNoProjectFound'),
 	'noTask'         => $langs->transnoentities('PwaNoTaskFound'),
+	'pickTask'       => $langs->transnoentities('PwaPickTask'),
+	'pickProject'    => $langs->transnoentities('PwaPickProject'),
+	'searchProject'  => $langs->transnoentities('PwaSearchProject'),
+	'searchTask'     => $langs->transnoentities('PwaSearchTask'),
+	'loading'        => $langs->transnoentities('PwaLoading'),
+	'createTask'     => $langs->transnoentities('PwaCreateTask', '%s'),
+	'taskCreated'    => $langs->transnoentities('PwaTaskCreated', '%s'),
+	'planned'        => $langs->transnoentities('PwaPlanned', '%s'),
+	'spent'          => $langs->transnoentities('PwaSpent', '%s'),
 	'playVoice'      => $langs->transnoentities('PwaClockPlayVoice'),
 	'networkError'   => $langs->transnoentities('PwaNetworkError'),
 	'error'          => $langs->transnoentities('Error'),
@@ -215,33 +224,17 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 				<div id="pwa-quick-tasks" class="ts-quick-tasks"></div>
 			</div>
 
-			<!-- Project Selector -->
+			<!-- Task: one button opening the full screen picker, project then task, made for the finger -->
 			<div class="ts-field">
-				<div class="ts-field-header">
-					<label for="pwa-proj-search"><?php echo $langs->trans('Project'); ?></label>
-					<span id="pwa-proj-stats" class="ts-inline-stats"></span>
-				</div>
-				<div class="ts-combobox" id="pwa-proj-combobox">
-					<input type="text" id="pwa-proj-search" class="ts-combobox__input" placeholder="<?php echo dol_escape_htmltag($langs->trans('SelectProject')); ?>" autocomplete="off">
-					<button type="button" id="pwa-proj-toggle" class="ts-combobox__toggle" tabindex="-1"><i class="fas fa-chevron-down"></i></button>
-					<ul id="pwa-proj-list" class="ts-combobox__list" hidden></ul>
-				</div>
-			</div>
-
-			<!-- Task Selector -->
-			<div class="ts-field" id="pwa-task-field">
-				<div class="ts-field-header">
-					<label for="pwa-task-search"><?php echo $langs->trans('Task'); ?></label>
-					<span id="pwa-task-stats" class="ts-inline-stats"></span>
-					<button type="button" id="pwa-btn-create-default-task" class="ts-btn-icon ts-btn-add-task" title="Créer / sélectionner la tâche par défaut SPJ_<Titre du projet>" disabled>
-						<i class="fas fa-plus"></i>
-					</button>
-				</div>
-				<div class="ts-combobox" id="pwa-task-combobox" hidden>
-					<input type="text" id="pwa-task-search" class="ts-combobox__input" placeholder="<?php echo dol_escape_htmltag($langs->trans('SelectTask')); ?>" autocomplete="off">
-					<button type="button" id="pwa-task-toggle" class="ts-combobox__toggle" tabindex="-1"><i class="fas fa-chevron-down"></i></button>
-					<ul id="pwa-task-list" class="ts-combobox__list" hidden></ul>
-				</div>
+				<label id="pwa-task-pick-caption"><?php echo $langs->trans('Task'); ?></label>
+				<button type="button" id="pwa-task-pick" class="ts-task-pick" aria-haspopup="dialog" aria-labelledby="pwa-task-pick-caption pwa-task-pick-label">
+					<span id="pwa-task-pick-photo" class="ts-task-pick__photo" hidden></span>
+					<span class="ts-task-pick__text">
+						<span id="pwa-task-pick-label" class="ts-task-pick__label"><?php echo $langs->trans('PwaPickTask'); ?></span>
+						<span id="pwa-task-pick-project" class="ts-task-pick__project" hidden></span>
+					</span>
+					<i class="fas fa-chevron-right" aria-hidden="true"></i>
+				</button>
 			</div>
 
 			<!-- Start time: now by default, following the clock until it is typed -->
@@ -356,6 +349,25 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 			<button type="button" id="pwa-confirm-cancel" class="ts-confirm__cancel"><?php echo $langs->trans('Cancel'); ?></button>
 			<button type="button" id="pwa-confirm-ok" class="ts-confirm__ok"></button>
 		</div>
+	</div>
+</dialog>
+
+<!-- Task picker: the whole screen, the search on top stays above the keyboard, the list fills the rest -->
+<dialog id="pwa-picker" class="ts-picker" aria-labelledby="pwa-picker-title">
+	<div class="ts-picker__box">
+		<div class="ts-picker__head">
+			<button type="button" id="pwa-picker-back" class="ts-picker__icon" aria-label="<?php echo dol_escape_htmltag($langs->trans('PwaPickBackToProjects')); ?>" hidden><i class="fas fa-arrow-left"></i></button>
+			<div class="ts-picker__heading">
+				<h2 id="pwa-picker-title" class="ts-picker__title"></h2>
+				<span id="pwa-picker-subtitle" class="ts-picker__subtitle" hidden></span>
+			</div>
+			<button type="button" id="pwa-picker-close" class="ts-picker__icon" aria-label="<?php echo dol_escape_htmltag($langs->trans('CloseWindowShort')); ?>"><i class="fas fa-times"></i></button>
+		</div>
+		<div class="ts-picker__search">
+			<i class="fas fa-search" aria-hidden="true"></i>
+			<input type="search" id="pwa-picker-search" autocomplete="off" enterkeyhint="search" aria-controls="pwa-picker-list">
+		</div>
+		<ul id="pwa-picker-list" class="ts-picker__list"></ul>
 	</div>
 </dialog>
 
