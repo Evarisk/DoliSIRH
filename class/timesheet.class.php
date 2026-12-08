@@ -467,9 +467,11 @@ class TimeSheet extends SaturneObject
     }
 
     /**
-     * Lock the timesheet: link the time spent of the assigned user over the period to it, then set it locked
+     * Lock the timesheet: link the time spent of the assigned user over the period to it, set it locked, then generate
+     * its document
      *
-     * A time spent already linked to another timesheet stops the lock before anything is linked.
+     * A time spent already linked to another timesheet stops the lock before anything is linked. A failed generation
+     * does not undo the lock: the document can still be generated from the card.
      *
      * @param  User $user User that locks
      * @return int        > 0 if OK, < 0 if KO (message in $this->error)
@@ -529,6 +531,59 @@ class TimeSheet extends SaturneObject
         }
 
         $this->db->commit();
+
+        if ($this->generateTimeSheetDocument($user) < 0) {
+            dol_syslog('Timesheet ' . $this->ref . ' locked without its document: ' . $this->error, LOG_WARNING);
+        }
+
+        return 1;
+    }
+
+    /**
+     * Generate the document of the timesheet with the default model of the module
+     *
+     * @param  User $user User that generates
+     * @return int        > 0 if OK, 0 without model, < 0 if KO (message in $this->error)
+     * @throws Exception
+     */
+    public function generateTimeSheetDocument(User $user): int
+    {
+        global $conf, $langs;
+
+        dol_include_once('/saturne/lib/documents.lib.php');
+        require_once __DIR__ . '/dolisirhdocuments/timesheetdocument.class.php';
+
+        $document = new TimeSheetDocument($this->db);
+        $model    = saturne_get_default_model($this->db, $this->module, $document->element);
+        if (empty($model)) {
+            return 0;
+        }
+
+        // The public signing page runs in the language of its visitor: the document keeps the one of the entity
+        $outputLangs = $langs;
+        $defaultLang = getDolGlobalString('MAIN_LANG_DEFAULT');
+        if (!empty($defaultLang) && $defaultLang != 'auto' && $defaultLang != $langs->defaultlang) {
+            $outputLangs = new Translate('', $conf);
+            $outputLangs->setDefaultLang($defaultLang);
+        }
+
+        $moreParams = ['object' => $this, 'user' => $user, 'zone' => 'private', 'specimen' => 0];
+
+        // A lock ends on a redirection, or on a JSON answer from the signing page: a PHP warning printed by the
+        // generation would break them, it goes to the log instead
+        ob_start();
+        $result      = $document->generateDocument($model, $outputLangs, 0, 0, 0, $moreParams);
+        $strayOutput = ob_get_clean();
+        if (dol_strlen($strayOutput)) {
+            dol_syslog('Timesheet ' . $this->ref . ' document, stray output: ' . dol_trunc($strayOutput, 500), LOG_WARNING);
+        }
+
+        if ($result <= 0) {
+            $this->error  = $document->error;
+            $this->errors = $document->errors;
+            return -1;
+        }
+
         return 1;
     }
 
