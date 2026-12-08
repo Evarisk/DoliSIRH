@@ -90,6 +90,23 @@ function timesheet_keep_user_assign_selectable(TimeSheet $object, int $userID): 
 }
 
 /**
+ * Quantity of a payroll item posted by the timesheet card: "1,5" or "1.5" as typed in the stepper.
+ *
+ * @return float|null Quantity, null when missing, not a number or negative.
+ */
+function timesheet_get_posted_line_qty(): ?float
+{
+    $qty = trim(GETPOST('qty', 'alpha'));
+    if ($qty === '') {
+        return null;
+    }
+
+    $qty = price2num($qty);
+
+    return is_numeric($qty) && $qty >= 0 ? (float) $qty : null;
+}
+
+/**
  * CSS custom properties of the time spent colors of the module setup: exceeded, not exceeded or not clocked, perfect.
  *
  * The days band, the employee cards of the timesheets page and the PWA read them, so that they follow the setup as the

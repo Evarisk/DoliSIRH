@@ -314,6 +314,22 @@ TimeSheetSignedOn               = Signé le %s
 TimeSheetWaitingSignature       = En attente de signature
 TimeSheetGeneratedOn            = Navette générée le %s
 
+# Timesheet card - Éléments variables de paie de la fiche navette
+PayrollItem                     = Élément
+PayrollItemQuantity             = Quantité
+PayrollItemActions              = Actions
+PayrollItemAdd                  = Ajouter un élément
+PayrollItemFreeLine             = Ligne libre
+PayrollItemChooseProduct        = Produit ou service…
+PayrollItemNone                 = Aucun élément variable de paie sur cette navette.
+PayrollItemPrecision            = Précision (facultatif)
+PayrollItemPrecisionOrLabel     = Précision, ou libellé d'une ligne libre
+PayrollItemEditPrecision        = Modifier la précision
+PayrollItemDecrease             = Diminuer
+PayrollItemIncrease             = Augmenter
+PayrollItemSaved                = Enregistré
+ErrorPayrollItemRequired        = Choisissez un produit ou service, ou saisissez le libellé d'une ligne libre
+
 
 
 #
