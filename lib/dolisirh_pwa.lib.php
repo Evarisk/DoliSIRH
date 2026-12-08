@@ -286,6 +286,35 @@ function dolisirh_pwa_task_dir(Conf $conf, string $projectRef, string $taskRef):
 }
 
 /**
+ * Photo of a project shown by the task picker: the first image of its documents, as its thumbnail when there is one.
+ * The images of its tasks, stored in sub-folders, are not looked at.
+ *
+ * @param  Conf   $conf       Dolibarr configuration
+ * @param  int    $entity     Entity of the project
+ * @param  string $projectRef Project reference
+ * @return string             Image URL, empty without image
+ */
+function dolisirh_pwa_project_photo(Conf $conf, int $entity, string $projectRef): string
+{
+	$outputDir = $conf->project->multidir_output[$entity] ?? $conf->project->dir_output;
+	$refDir    = dol_sanitizeFileName($projectRef);
+	$dir       = $outputDir . '/' . $refDir;
+	if (!is_dir($dir)) {
+		return '';
+	}
+
+	$images = dol_dir_list($dir, 'files', 0, '\.(png|jpe?g|gif|webp)$', '(\.meta|_preview.*\.png)$', 'name', SORT_ASC, 0, 1);
+	if (empty($images)) {
+		return '';
+	}
+
+	$thumb = getImageFileNameForSize($images[0]['name'], '_small');
+	$file  = dol_is_file($dir . '/' . $thumb) ? $thumb : $images[0]['name'];
+
+	return DOL_URL_ROOT . '/viewimage.php?modulepart=project&entity=' . $entity . '&file=' . urlencode($refDir . '/' . $file);
+}
+
+/**
  * Move the medias picked in the PWA to the documents of the task, named after the time entry.
  *
  * @param  Conf    $conf        Dolibarr configuration
@@ -869,7 +898,7 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 
 	// Load open projects (excluding HR project) with planned & effective workload
 	$projects = [];
-	$sqlProj  = 'SELECT p.rowid, p.ref, p.title,';
+	$sqlProj  = 'SELECT p.rowid, p.entity, p.ref, p.title,';
 	$sqlProj .= ' COALESCE(SUM(pt.planned_workload), 0) as planned_workload,';
 	$sqlProj .= ' COALESCE(SUM(pt.duration_effective), 0) as duration_effective';
 	$sqlProj .= ' FROM ' . MAIN_DB_PREFIX . 'projet as p';
@@ -879,7 +908,7 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 	if ($hrProjectId > 0) {
 		$sqlProj .= ' AND p.rowid <> ' . (int) $hrProjectId;
 	}
-	$sqlProj .= ' GROUP BY p.rowid, p.ref, p.title';
+	$sqlProj .= ' GROUP BY p.rowid, p.entity, p.ref, p.title';
 	$sqlProj .= ' ORDER BY p.ref DESC';
 
 	$resProj = $db->query($sqlProj);
@@ -897,6 +926,7 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 				'planned_hm'         => $plannedSec > 0 ? dolisirh_pwa_format_hm($plannedSec) : '-',
 				'spent_hm'           => dolisirh_pwa_format_hm($spentSec),
 				'url'                => DOL_URL_ROOT . '/projet/card.php?id=' . $pid,
+				'photo'              => dolisirh_pwa_project_photo($conf, (int) $objP->entity, (string) $objP->ref),
 			];
 		}
 		$db->free($resProj);
