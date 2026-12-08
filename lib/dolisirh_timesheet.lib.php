@@ -520,6 +520,9 @@ function timesheet_render_signature_cell(TimeSheet $object, array $signatureStat
 /**
  * Render the "transmitted" cell of an employee row on the timesheets page: date the timesheet was made, empty without timesheet.
  *
+ * A draft timesheet is not transmitted yet: the cell says so instead of giving the date. A locked or archived one, that
+ * can no longer change, has a padlock.
+ *
  * @param  TimeSheet $object     Timesheet of the employee for the month, id 0 when there is none, with its date_creation.
  * @param  string    $authorName Name of the user who made the timesheet.
  * @return string                HTML output.
@@ -533,17 +536,35 @@ function timesheet_render_sent_cell(TimeSheet $object, string $authorName): stri
         return '<div class="ts-emp-follow ts-emp-sent is-empty"></div>';
     }
 
-    $url = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?id=' . (int) $object->id;
+    $url      = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?id=' . (int) $object->id;
+    $isDraft  = ((int) $object->status === TimeSheet::STATUS_DRAFT);
+    $isLocked = ((int) $object->status >= TimeSheet::STATUS_LOCKED);
 
-    $out  = '<a class="ts-emp-follow ts-emp-sent is-sent" href="' . dol_escape_htmltag($url) . '">';
-    $out .= '<i class="fas fa-paper-plane"></i>';
-    $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetOnDate', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    if ($isDraft) {
+        $out  = '<a class="ts-emp-follow ts-emp-sent is-draft" href="' . dol_escape_htmltag($url) . '">';
+        $out .= '<i class="fas fa-pencil-alt"></i>';
+        $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('Draft')) . '</span>';
+    } else {
+        $out  = '<a class="ts-emp-follow ts-emp-sent is-sent" href="' . dol_escape_htmltag($url) . '">';
+        $out .= '<i class="fas fa-' . ($isLocked ? 'lock' : 'calendar-check') . '"></i>';
+        $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetOnDate', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    }
 
     $out .= '<div class="ts-emp-follow-tooltip">';
     $out .= '<div class="ts-cal-tt-header">';
     $out .= '<span>' . dol_escape_htmltag($object->ref) . '</span>';
-    $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSentOn', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    if ($isDraft) {
+        $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('TimeSheetNotSentYet')) . '</span>';
+    } else {
+        $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSentOn', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    }
     $out .= '</div>';
+    if ($isLocked) {
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('Status')) . '</span>';
+        $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag($langs->transnoentities((int) $object->status === TimeSheet::STATUS_ARCHIVED ? 'Archived' : 'Locked')) . '</span>';
+        $out .= '</div>';
+    }
     $out .= '<div class="ts-cal-tt-row">';
     $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('DateCreation')) . '</span>';
     $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag(dol_print_date($madeDate, 'dayhour', 'tzuserrel')) . '</span>';
@@ -563,9 +584,10 @@ function timesheet_render_sent_cell(TimeSheet $object, string $authorName): stri
 /**
  * Render the "transmitted" cell of an employee without timesheet for the month: a button to make it.
  *
- * The button opens the creation form filled with the employee, the month and the label, and the form comes back to the
- * timesheets page. Shown to the users who can create timesheets. Greyed out until the timesheet of the month can be made,
- * when the end date is checked (DOLISIRH_TIMESHEET_CHECK_DATE_END).
+ * The button opens the creation form filled with the employee, the month and the label. Once saved, the form opens the new
+ * timesheet, to fill and sign it; on cancel, it comes back to the timesheets page. Shown to the users who can create
+ * timesheets. Greyed out until the timesheet of the month can be made, when the end date is checked
+ * (DOLISIRH_TIMESHEET_CHECK_DATE_END).
  *
  * @param  User   $employee Employee of the row.
  * @param  int    $year     Year shown by the page.
@@ -590,6 +612,7 @@ function timesheet_render_create_cell(User $employee, int $year, int $month): st
     $isCreatable       = !getDolGlobalInt('DOLISIRH_TIMESHEET_CHECK_DATE_END') || $creationStartDate <= dol_now();
 
     if ($isCreatable) {
+        // No backtopage: once saved, the card opens the new timesheet
         $backToPage = dol_buildpath('/dolisirh/view/timesheet/timesheet_page.php', 1) . '?year=' . $year . '&month=' . $month;
         $firstDate  = dol_getdate($firstDay);
         $lastDate   = dol_getdate($lastDay);
@@ -603,7 +626,6 @@ function timesheet_render_create_cell(User $employee, int $year, int $month): st
             'date_endday'         => $lastDate['mday'],
             'date_endmonth'       => $lastDate['mon'],
             'date_endyear'        => $lastDate['year'],
-            'backtopage'          => $backToPage,
             'backtopageforcancel' => $backToPage,
         ], '', '&');
 

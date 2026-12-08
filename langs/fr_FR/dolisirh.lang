@@ -267,6 +267,7 @@ TimeSheetSignedByAll               = Signée par tous
 TimeSheetSignaturesMissing         = %s signature(s) manquante(s)
 TimeSheetOnDate                    = le %s
 TimeSheetSentOn                    = Transmise le %s
+TimeSheetNotSentYet                = Brouillon, pas encore transmise
 NoTimeSheet                        = Aucune navette
 TimeSheetCreate                    = Créer
 TimeSheetCreateFor                 = Créer la navette de %s pour %s

@@ -708,6 +708,14 @@
       font-size: 13px;
     }
 
+    /* Draft timesheet: made but not transmitted yet */
+    &.is-draft {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #475569 !important;
+      font-size: 13px;
+    }
+
     /* No timesheet yet: a dashed button to make it, greyed until it can be made */
     &.is-create,
     &.is-create-disabled {
