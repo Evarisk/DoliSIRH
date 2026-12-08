@@ -205,47 +205,38 @@ if (empty($resHook)) {
     // Action to add line.
     if ($action == 'addline' && $permissiontoadd) {
         // Get parameters.
-        $qty = GETPOST('qty', 'int');
-        if ($qty === null || $qty === '' || $qty < 0) {
+        $qty = timesheet_get_posted_line_qty();
+        if ($qty === null) {
             setEventMessages($langs->trans('ErrorQtyProductServiceTimeSheet'), [], 'errors');
             $error++;
         }
 
-        $prodEntryMode = GETPOST('prod_entry_mode');
-        if ($prodEntryMode == 'free') {
-            $productType = GETPOST('type');
-            $description = GETPOST('dp_desc', 'restricthtml');
-
-            // Check parameters.
-            if ($productType < 0) {
-                setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Type')), [], 'errors');
-                $error++;
-            }
-            if (dol_strlen($description) < 0) {
-                setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Description')), [], 'errors');
-                $error++;
-            }
-
+        // The form of the payroll items has no entry mode: a chosen product, else a free line labelled by its precision
+        $productID   = GETPOSTINT('idprod');
+        $description = GETPOST('dp_desc', 'restricthtml');
+        if ($productID > 0 && $product->fetch($productID) > 0) {
+            $objectLine->fk_product   = $productID;
+            $objectLine->product_type = (int) $product->type;
             $objectLine->description  = $description;
-            $objectLine->product_type = $productType;
-        } elseif ($prodEntryMode == 'predef') {
-            $productID = GETPOST('idprod');
-            if ($productID > 0) {
-                $product->fetch($productID);
-                $objectLine->fk_product   = $productID;
-                $objectLine->product_type = 0;
-            } else {
-                $error++;
-            }
+        } elseif (dol_strlen(trim(dol_string_nohtmltag($description))) > 0) {
+            $objectLine->description  = $description;
+            $objectLine->product_type = Product::TYPE_SERVICE;
         } else {
+            setEventMessages($langs->trans('ErrorPayrollItemRequired'), [], 'errors');
             $error++;
         }
 
         if (!$error) {
+            // A new line goes after the others
+            $rang = 0;
+            foreach ((array) $object->getLinesArray() as $existingLine) {
+                $rang = max($rang, (int) $existingLine->rang);
+            }
+
             // Initialize object timesheet line.
             $objectLine->date_creation   = $object->db->idate($now);
             $objectLine->qty             = $qty;
-            $objectLine->rang            = 0;
+            $objectLine->rang            = $rang + 1;
             $objectLine->fk_timesheet    = $id;
             $objectLine->fk_parent_line  = 0;
 
@@ -268,15 +259,18 @@ if (empty($resHook)) {
     // Action to edit line.
     if ($action == 'updateline' && $permissiontoadd) {
         // Get parameters.
-        $qty = GETPOST('qty', 'int');
-        if ($qty === null || $qty === '' || $qty < 0) {
+        $qty = timesheet_get_posted_line_qty();
+        if ($qty === null) {
             setEventMessages($langs->trans('ErrorQtyProductServiceTimeSheet'), [], 'errors');
             $error++;
         }
 
         $description = GETPOST('product_desc', 'restricthtml');
 
-        $objectLine->fetch($lineid);
+        // Only a line of this timesheet, while it is a draft
+        if ($object->status != TimeSheet::STATUS_DRAFT || $objectLine->fetch($lineid) <= 0 || (int) $objectLine->fk_timesheet != (int) $object->id) {
+            $error++;
+        }
 
         if (!$error) {
             // Initialize object timesheet line.
@@ -297,6 +291,20 @@ if (empty($resHook)) {
                 setEventMessages($objectLine->error, [], 'errors');
             }
         }
+    }
+
+    // Action to set the quantity of a payroll item from its stepper, saved on the fly: answered in JSON.
+    if ($action == 'setlineqty' && $permissiontoadd) {
+        $qty    = timesheet_get_posted_line_qty();
+        $result = 0;
+        if ($qty !== null && $object->status == TimeSheet::STATUS_DRAFT && $objectLine->fetch(GETPOSTINT('lineid')) > 0 && (int) $objectLine->fk_timesheet == (int) $object->id) {
+            $objectLine->qty = $qty;
+            $result          = $objectLine->update($user);
+        }
+
+        top_httphead('application/json');
+        print json_encode(['success' => $result > 0, 'qty' => $result > 0 ? $qty : null]);
+        exit;
     }
 
     // Action to set status STATUS_LOCKED.
@@ -712,73 +720,9 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
      */
 
     if (!empty($object->table_element_line)) {
-        // Show object lines.
-        $result = $object->getLinesArray();
-
-        print '	<form name="addproduct" id="addproduct" action="' . $_SERVER['PHP_SELF'] . '?id=' . $object->id . (($action != 'editline') ? '' : '#line_' . $lineid) . '" method="POST">
-        <input type="hidden" name="token" value="' . newToken() . '">
-        <input type="hidden" name="action" value="' . (($action != 'editline') ? 'addline' : 'updateline') . '">
-        <input type="hidden" name="mode" value="">
-        <input type="hidden" name="page_y" value="">
-        <input type="hidden" name="id" value="' . $object->id . '">
-        ';
-
-        if (!empty($conf->use_javascript_ajax) && $object->status == 0) {
-            include DOL_DOCUMENT_ROOT . '/core/tpl/ajaxrow.tpl.php';
-        }
-
-        print '<div class="div-table-responsive-no-min">';
-        if (!empty($object->lines) || ($object->status == TimeSheet::STATUS_DRAFT && $permissiontoadd && $action != 'selectlines' && $action != 'editline')) {
-            print '<table id="tablelines" class="noborder noshadow">';
-        }
-
-        if (!empty($object->lines)) {
-            if ($permissiontoadd) {
-                $object->statut = $object->status;
-            }
-            $object->printObjectLines($action, $mysoc, null, $lineid, 1); ?>
-            <script>
-                jQuery('.linecolvat').remove();
-                jQuery('.linecoluht').remove();
-                jQuery('.linecoldiscount').remove();
-                jQuery('.linecolht').remove();
-                jQuery('.tredited .right #tva_tx').remove();
-                jQuery('.tredited .right #price_ht').remove();
-                jQuery('.tredited .right #remise_percent').remove();
-                jQuery('.tredited .nowrap').remove();
-                jQuery('.treditedlinefordate').remove();
-            </script>
-        <?php }
-
-        // Form to add new line.
-        if ($object->status == TimeSheet::STATUS_DRAFT && $permissiontoadd && $action != 'selectlines') {
-            if ($action != 'editline') {
-                // Add products/services form.
-                $parameters = [];
-                $reshook    = $hookmanager->executeHooks('formAddObjectLine', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-                if ($reshook < 0) {
-                    setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
-                }
-                if (empty($reshook)) {
-                    // The line form of Dolibarr 23.0 prints socid as is in its script: empty, the whole script fails to parse
-                    $object->socid = (int) $object->fk_soc;
-                    $object->formAddObjectLine(1, $mysoc, $mysoc);
-                } ?>
-                <script>
-                    jQuery('.linecolvat').remove();
-                    jQuery('.linecoluht').remove();
-                    jQuery('.linecoldiscount').remove();
-                    jQuery('#trlinefordates').remove();
-                </script>
-            <?php }
-        }
-
-        if (!empty($object->lines) || ($object->status == TimeSheet::STATUS_DRAFT && $permissiontoadd && $action != 'selectlines' && $action != 'editline')) {
-            print '</table>';
-        }
-        print '</div>';
-
-        print '</form>';
+        // Payroll items: quantities saved on the fly, precision and new lines by forms.
+        $object->getLinesArray();
+        require __DIR__ . '/../../core/tpl/timesheet_lines.tpl.php';
     }
 
     // Buttons for actions.
