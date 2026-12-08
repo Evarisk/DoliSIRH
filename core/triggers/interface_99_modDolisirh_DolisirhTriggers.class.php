@@ -407,6 +407,22 @@ class InterfaceDoliSIRHTriggers extends DolibarrTriggers
                 $actioncomm->create($user);
                 break;
 
+            // The last signature of a timesheet, or the last signatory set absent, locks it when it can be: the lock
+            // generates its document. The signatory is saved before the event, signature included
+            case 'SATURNE_SIGNATURE_SIGN' :
+            case 'SATURNE_SIGNATURE_SIGN_PUBLIC' :
+            case 'SATURNE_SIGNATURE_ATTENDANCE_ABSENT' :
+                // Signatories made before Saturne kept the module name have none
+                if ($object instanceof SaturneSignature && $object->object_type == 'timesheet' && in_array((string) $object->module_name, ['', 'dolisirh'], true) && $object->fk_object > 0) {
+                    require_once __DIR__ . '/../../class/timesheet.class.php';
+
+                    $timeSheet = new TimeSheet($this->db);
+                    if ($timeSheet->fetch((int) $object->fk_object) > 0 && $timeSheet->isLockable() && $timeSheet->lock($user) < 0) {
+                        // The signature stays recorded: the timesheet can still be locked from its card
+                        dol_syslog('Timesheet ' . $timeSheet->ref . ' not locked after its last signature: ' . $timeSheet->error, LOG_WARNING);
+                    }
+                }
+                break;
         }
         return 0;
     }
