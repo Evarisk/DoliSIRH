@@ -89,7 +89,7 @@ print load_fiche_titre($title, $linkBack, 'title_setup');
 
 // Configuration header
 $head = dolisirh_admin_prepare_head();
-print dol_get_fiche_head($head, 'productorservice', $title, -1, 'dolisirh_color@dolisirh');
+print saturne_get_tabs_head($head, 'productorservice', $title, 'dolisirh_color@dolisirh');
 
 // Product or Service
 print load_fiche_titre($langs->transnoentities('ProductOrService'), '', 'product');

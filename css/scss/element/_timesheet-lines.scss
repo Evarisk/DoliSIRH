@@ -1,0 +1,507 @@
+/* Payroll items of the timesheet card (core/tpl/timesheet_lines.tpl.php): a card with one row per item,
+   the quantity set with a stepper. The colours come from the shared theme of Saturne when it is on the page,
+   with the same values as fallbacks. */
+
+$tsl-surface: var(--saturne-surface, #ffffff);
+$tsl-surface-soft: var(--saturne-surface-soft, #f8fafc);
+$tsl-head-bg: var(--saturne-bg, #f1f5f9);
+$tsl-border: var(--saturne-border, #e2e8f0);
+$tsl-border-strong: var(--saturne-border-strong, #cbd5e1);
+$tsl-text: var(--saturne-text, #1e293b);
+$tsl-muted: var(--saturne-muted, #64748b);
+$tsl-faint: var(--saturne-faint, #94a3b8);
+$tsl-primary: var(--saturne-primary, #0d8aff);
+$tsl-primary-strong: var(--saturne-primary-strong, #0a6fd1);
+$tsl-primary-soft: var(--saturne-primary-soft, rgba(13, 138, 255, 0.1));
+$tsl-navy: #0f172a;
+$tsl-success: var(--saturne-success, #16a34a);
+$tsl-danger: #dc2626;
+$tsl-danger-soft: #fdecec;
+
+.ts-lines {
+  box-sizing: border-box;
+  margin: 24px 0 28px;
+  padding: 24px 28px 20px;
+  background: $tsl-surface;
+  border: 1px solid $tsl-border;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+  color: $tsl-text;
+  font-size: 14px;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  /* [hidden] loses against the display of the grid and flex rules below */
+  [hidden] {
+    display: none !important;
+  }
+}
+
+/* Title and add button */
+.ts-lines__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ts-lines__title {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: $tsl-navy;
+}
+
+.ts-lines__count {
+  font-weight: 800;
+}
+
+/* Buttons */
+.ts-lines .ts-lines__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  margin: 0;
+  padding: 0 18px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 138, 255, 0.25);
+  }
+}
+
+.ts-lines .ts-lines__btn--primary {
+  background: $tsl-navy;
+  color: #ffffff;
+
+  &:hover {
+    background: #1e293b;
+  }
+}
+
+.ts-lines .ts-lines__btn--ghost {
+  background: transparent;
+  border-color: $tsl-navy;
+  color: $tsl-navy;
+
+  &:hover {
+    background: $tsl-surface-soft;
+  }
+}
+
+/* Table: head row on a grey rounded band, then the items */
+.ts-lines__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 112px;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 80px;
+  padding: 12px 20px;
+  border-bottom: 1px solid $tsl-border;
+}
+
+.ts-lines:not(.ts-lines--editable) .ts-lines__row {
+  grid-template-columns: minmax(0, 1fr) 200px;
+
+  &:not(.ts-lines__row--head) {
+    min-height: 68px;
+  }
+}
+
+.ts-lines__row--head {
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+  border-radius: 12px;
+  background: $tsl-head-bg;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: $tsl-text;
+}
+
+.ts-lines__qty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  text-align: center;
+}
+
+.ts-lines__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ts-lines__row--head .ts-lines__actions {
+  padding-right: 8px;
+}
+
+/* Item: icon, label, reference and precision */
+.ts-lines__item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ts-lines__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: $tsl-primary-soft;
+  color: $tsl-primary-strong;
+  font-size: 16px;
+}
+
+.ts-lines__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ts-lines .ts-lines__label,
+.ts-lines a.ts-lines__label,
+.ts-lines a.ts-lines__label:visited {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: $tsl-navy;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ts-lines a.ts-lines__label:hover {
+  color: $tsl-primary-strong;
+  text-decoration: underline;
+}
+
+.ts-lines__ref {
+  font-size: 12.5px;
+  color: $tsl-primary-strong;
+  overflow-wrap: anywhere;
+}
+
+.ts-lines__desc {
+  font-size: 12.5px;
+  color: $tsl-muted;
+  overflow-wrap: anywhere;
+}
+
+/* Quantity stepper: round outlined minus and plus around the value */
+.ts-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ts-lines .ts-stepper__btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid $tsl-primary-strong;
+  border-radius: 50%;
+  background: $tsl-surface;
+  color: $tsl-primary-strong;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+
+  &:hover:not(:disabled) {
+    background: $tsl-primary-soft;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 138, 255, 0.25);
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+}
+
+/* The shared theme frames every field of the card: .form-field takes the value out of it */
+.ts-lines input.ts-stepper__value {
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: $tsl-primary-strong;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+
+  &:hover {
+    border-color: $tsl-border;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: $tsl-primary;
+    background: $tsl-surface;
+    box-shadow: 0 0 0 3px rgba(13, 138, 255, 0.18);
+  }
+}
+
+.ts-stepper.is-zero input.ts-stepper__value {
+  color: $tsl-faint;
+}
+
+/* Saving state, right of the stepper */
+.ts-lines__state {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  font-size: 13px;
+  color: $tsl-faint;
+  pointer-events: none;
+
+  &.is-saved {
+    color: $tsl-success;
+    animation: ts-lines-saved 1.6s ease forwards;
+  }
+
+  &.is-error {
+    color: $tsl-danger;
+  }
+}
+
+@keyframes ts-lines-saved {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Read-only quantity */
+.ts-lines__qty-value {
+  font-size: 16px;
+  font-weight: 800;
+  color: $tsl-navy;
+  font-variant-numeric: tabular-nums;
+
+  &.is-zero {
+    color: $tsl-faint;
+  }
+}
+
+/* Row actions: plain pencil, red tinted trash */
+.ts-lines .ts-lines__action,
+.ts-lines a.ts-lines__action,
+.ts-lines a.ts-lines__action:visited {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: $tsl-navy;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: $tsl-head-bg;
+  }
+}
+
+.ts-lines a.ts-lines__action--danger,
+.ts-lines a.ts-lines__action--danger:visited {
+  background: $tsl-danger-soft;
+  color: $tsl-danger;
+
+  &:hover {
+    background: #fbd5d5;
+    color: #b91c1c;
+  }
+}
+
+.ts-lines__row.is-editing .ts-lines__edit-toggle {
+  background: $tsl-primary-soft;
+  color: $tsl-primary-strong;
+}
+
+/* Precision form, under the item on the whole width of the row */
+.ts-lines__edit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0 4px 54px;
+
+  textarea {
+    flex: 1 1 auto;
+    min-height: 40px;
+    resize: vertical;
+  }
+}
+
+.ts-lines__form-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+/* Add form, at the bottom of the card */
+.ts-lines__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px 20px;
+  border: 1.5px dashed $tsl-border-strong;
+  border-radius: 14px;
+  background: $tsl-surface-soft;
+}
+
+.ts-lines__add-product {
+  flex: 1 1 260px;
+  min-width: 220px;
+
+  .select2-container {
+    width: 100% !important;
+  }
+
+  .select2-container--default .select2-selection--single {
+    height: 40px;
+    display: flex;
+    align-items: center;
+  }
+
+  .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 38px;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    height: 40px;
+  }
+}
+
+.ts-lines input.ts-lines__add-desc[type="text"] {
+  flex: 1 1 220px;
+  min-width: 180px;
+  height: 40px;
+  margin: 0;
+}
+
+.ts-lines__empty {
+  padding: 28px 20px;
+  border-radius: 12px;
+  background: $tsl-surface-soft;
+  color: $tsl-muted;
+  text-align: center;
+}
+
+/* Phone: the quantity and the actions go under the item */
+@media (max-width: 768px) {
+  .ts-lines {
+    padding: 18px 16px 14px;
+    border-radius: 16px;
+  }
+
+  .ts-lines__head {
+    flex-wrap: wrap;
+  }
+
+  .ts-lines__title {
+    font-size: 18px;
+  }
+
+  .ts-lines__row--head {
+    display: none;
+  }
+
+  .ts-lines__row,
+  .ts-lines:not(.ts-lines--editable) .ts-lines__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 10px;
+    padding: 14px 4px;
+  }
+
+  .ts-lines__item {
+    grid-column: 1 / -1;
+  }
+
+  .ts-lines__qty {
+    justify-content: flex-start;
+    padding-left: 54px;
+  }
+
+  .ts-lines:not(.ts-lines--editable) .ts-lines__qty {
+    grid-column: 1 / -1;
+  }
+
+  .ts-lines__state {
+    position: static;
+    margin-left: 8px;
+  }
+
+  .ts-lines__edit {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+
+  .ts-lines__add {
+    padding: 14px;
+  }
+}

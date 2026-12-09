@@ -82,5 +82,13 @@ function dolisirh_admin_prepare_head(): array
 
     complete_head_from_modules($conf, $langs, null, $head, $h, 'dolisirh@dolisirh', 'remove');
 
-    return $head;
+    // One tab per group (#883); the settings, documents, PWA and about tabs go in the group that Saturne gives every
+    // module
+    return saturne_admin_head_set_groups($head, [
+        'timeSpent' => [
+            'label' => $langs->trans('TabGroupTimeSpent'),
+            'picto' => 'fas fa-clock',
+            'tabs'  => ['timesheet', 'projecttasks', 'productorservice'],
+        ],
+    ]);
 }

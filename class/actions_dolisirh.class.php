@@ -74,6 +74,15 @@ class ActionsDoliSIRH
         global $conf, $langs, $user;
 
         if ($this->getActiveContext($parameters, 'invoicecard')) {
+            if ($action == 'setdolisirhcategories' && isModEnabled('categorie') && $user->hasRight('facture', 'creer')) {
+                $result = $object->setCategoriesCommon(GETPOST('dolisirh_categories', 'array:int'), 'facture');
+                if ($result < 0) {
+                    setEventMessages($object->error, $object->errors, 'errors');
+                }
+                header('Location: ' . DOL_URL_ROOT . '/compta/facture/card.php?facid=' . $object->id);
+                exit;
+            }
+
             if ($action == 'task_create') {
                 require_once DOL_DOCUMENT_ROOT . '/projet/class/task.class.php';
                 require_once DOL_DOCUMENT_ROOT . '/categories/class/categorie.class.php';
@@ -730,7 +739,7 @@ class ActionsDoliSIRH
                 $permissionToAdd    = $user->hasRight('projet', 'creer');
                 $permissionToDelete = $user->hasRight('projet', 'supprimer');
 
-                $html = saturne_show_documents('dolisirh:ProjectDocument', $dirFiles, $fileDir, $urlSource, $permissionToAdd, $permissionToDelete, '', 1, 0, 0, 0, 0, '', 0, '', '', $object, 0, 'remove_file', (($object->status > Project::STATUS_DRAFT) ? 1 : 0));
+                $html = saturne_show_documents('dolisirh:ProjectDocument', $dirFiles, $fileDir, $urlSource, $permissionToAdd, $permissionToDelete, '', 1, 0, 0, 0, '', '', '', '', '', $object);
                 ?>
 
                 <script src="<?php echo saturne_asset_full_url('/saturne/js/saturne.min.js'); ?>"></script>
@@ -744,7 +753,8 @@ class ActionsDoliSIRH
 		if ($this->getActiveContext($parameters, ['timesheetcard']) && GETPOST('action') == 'create') {
 			?>
 			<script>
-				$('.field_fk_soc').find($('.butActionNew')).attr('href', $('.field_fk_soc').find($('.butActionNew')).attr('href').replace('fk_societe', 'fk_soc'))
+				// The core leaves out the button to create a third party when the form has a backtopage
+				$('.field_fk_soc .butActionNew').attr('href', function (index, href) { return href.replace('fk_societe', 'fk_soc'); });
 			</script>
 			<?php
 		}
@@ -842,7 +852,7 @@ class ActionsDoliSIRH
 	 */
 	public function formObjectOptions(array $parameters, $object, ?string $action)
 	{
-		global $conf, $langs;
+		global $conf, $langs, $user;
 
 		if ($this->getActiveContext($parameters, 'invoicecard')) {
 			require_once DOL_DOCUMENT_ROOT . '/categories/class/categorie.class.php';
@@ -857,34 +867,34 @@ class ActionsDoliSIRH
 
 			if ($action == 'create') {
 				if (!empty($conf->categorie->enabled)) {
-					// Categories
+					// Categories, under a name of their own : the core field of the invoice tags is also named categories
 					print '<tr><td>' . $langs->trans('Categories') . '</td><td>';
 					$cate_arbo = $form->select_all_categories('facture', '', 'parent', 64, 0, 1);
-					print img_picto('', 'category') . $form->multiselectarray('categories', $cate_arbo, GETPOST('categories', 'array'), '', 0, 'quatrevingtpercent widthcentpercentminusx', 0, 0);
+					print img_picto('', 'category') . $form->multiselectarray('dolisirh_categories', $cate_arbo, GETPOST('dolisirh_categories', 'array'), 0, 0, 'quatrevingtpercent widthcentpercentminusx', 0, 0);
 					print '</td></tr>';
 				}
-			} elseif ($action == 'edit') {
-              // Tags-Categories
-              if ($conf->categorie->enabled) {
-                  print '<tr><td>'.$langs->trans("Categories").'</td><td>';
-                  $cate_arbo = $form->select_all_categories('facture', '', 'parent', 64, 0, 1);
-                  $cats = $categorie->containing($object->id, 'facture');
-                  $arrayselected = array();
-                  if (is_array($cats)) {
-                      foreach ($cats as $cat) {
-                          $arrayselected[] = $cat->id;
-                      }
-                  }
-                  print img_picto('', 'category').$form->multiselectarray('categories', $cate_arbo, (GETPOSTISSET('categories') ? GETPOST('categories', 'array') : $arrayselected), '', 0, 'quatrevingtpercent widthcentpercentminusx', 0, 0);
-                  print "</td></tr>";
-              }
-			} elseif ($action == '') {
-				// Categories
-				if ($conf->categorie->enabled) {
-					print '<tr><td class="valignmiddle">'.$langs->trans('Categories').'</td><td>';
+			} elseif (isModEnabled('categorie')) {
+				// Categories, editable after creation as the core invoice tags
+				print '<tr><td>';
+				print '<table class="nobordernopadding centpercent"><tr><td>' . $langs->trans('Categories') . '</td>';
+				print '<td class="right">';
+				if ($action != 'editdolisirhcategories' && $user->hasRight('facture', 'creer')) {
+					print '<a class="editfielda" href="' . DOL_URL_ROOT . '/compta/facture/card.php?facid=' . $object->id . '&action=editdolisirhcategories&token=' . newToken() . '">' . img_edit() . '</a>';
+				}
+				print '</td></tr></table>';
+				print '</td><td>';
+				if ($action == 'editdolisirhcategories' && $user->hasRight('facture', 'creer')) {
+					$selectedCategories = $categorie->containing($object->id, 'facture', 'id');
+					print '<form method="POST" action="' . DOL_URL_ROOT . '/compta/facture/card.php?facid=' . $object->id . '">';
+					print '<input type="hidden" name="token" value="' . newToken() . '">';
+					print '<input type="hidden" name="action" value="setdolisirhcategories">';
+					print img_picto('', 'category') . $form->multiselectarray('dolisirh_categories', $form->select_all_categories('facture', '', 'parent', 64, 0, 1), is_array($selectedCategories) ? $selectedCategories : [], 0, 0, 'quatrevingtpercent widthcentpercentminusx', 0, 0);
+					print '<input type="submit" class="button valignmiddle smallpaddingimp" value="' . $langs->trans('Modify') . '">';
+					print '</form>';
+				} else {
 					print $form->showCategories($object->id, 'facture', 1);
-					print '</td></tr>';
 				}
+				print '</td></tr>';
 			}
 		}
 		if ($this->getActiveContext($parameters, 'invoicereccard')) {
@@ -1154,40 +1164,9 @@ class ActionsDoliSIRH
     {
         global $conf;
 
-        if ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-            switch ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-                case 'invoicelist' :
-                    $type = 'facture';
-                    break;
-                case 'invoicereclist' :
-                    $type = 'facturerec';
-                    break;
-                default :
-                    $type = '';
-                    break;
-            }
-            if (isModEnabled('categorie') && GETPOSTISSET('search_category_' . $type . '_list')) {
-                $conf->global->MAIN_DISABLE_FULL_SCANLIST = 1;
-            }
-        }
-
-        return 0; // or return 1 to replace standard code
-    }
-
-    /**
-     *  Overloading the printFieldListFrom function : replacing the parent's function with the one below
-     *
-     * @param  array               $parameters Hook metadata (context, etc...).
-     * @param  CommonObject|string $object     The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...).
-     * @return int                             0 < on error, 0 on success, 1 to replace standard code.
-     */
-    public function printFieldListFrom(array $parameters, $object): int
-    {
-        if ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-            if (isModEnabled('categorie')) {
-                require_once DOL_DOCUMENT_ROOT . '/categories/class/categorie.class.php';
-                $this->resprints = Categorie::getFilterJoinQuery($object->element, 'f.rowid');
-            }
+        $type = $this->getInvoiceListCategoryType($parameters);
+        if ($type && isModEnabled('categorie') && !empty($this->getInvoiceListSearchCategories($type))) {
+            $conf->global->MAIN_DISABLE_FULL_SCANLIST = 1;
         }
 
         return 0; // or return 1 to replace standard code
@@ -1196,26 +1175,29 @@ class ActionsDoliSIRH
     /**
      *  Overloading the printFieldListWhere function : replacing the parent's function with the one below
      *
+     *  The tag filter is a WHERE EXISTS, as the core one : a join on the tag table returned an invoice once per tag
+     *
      * @param  array $parameters Hook metadata (context, etc...).
      * @return int               0 < on error, 0 on success, 1 to replace standard code.
      */
     public function printFieldListWhere(array $parameters): int
     {
-        if ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-            if (isModEnabled('categorie')) {
-                require_once DOL_DOCUMENT_ROOT . '/categories/class/categorie.class.php';
-                switch ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-                    case 'invoicelist' :
-                        $type = 'facture';
-                        break;
-                    case 'invoicereclist' :
-                        $type = 'facturerec';
-                        break;
-                    default :
-                        $type = '';
-                        break;
+        // HookManager does not empty resprints between two methods : a value left by a previous hook would be added
+        $this->resprints = '';
+
+        $type = $this->getInvoiceListCategoryType($parameters);
+        if ($type && isModEnabled('categorie')) {
+            $searchCategorySqlList = [];
+            foreach ($this->getInvoiceListSearchCategories($type) as $searchCategory) {
+                $tagSql = 'SELECT cdsirh.fk_' . $type . ' FROM ' . $this->db->prefix() . 'categorie_' . $type . ' as cdsirh WHERE cdsirh.fk_' . $type . ' = f.rowid';
+                if ($searchCategory == -2) {
+                    $searchCategorySqlList[] = 'NOT EXISTS (' . $tagSql . ')';
+                } elseif ($searchCategory > 0) {
+                    $searchCategorySqlList[] = 'EXISTS (' . $tagSql . ' AND cdsirh.fk_categorie = ' . ((int) $searchCategory) . ')';
                 }
-                $this->resprints = Categorie::getFilterSelectQuery($type, 'f.rowid', GETPOST('search_category_' . $type . '_list', 'array'));
+            }
+            if (!empty($searchCategorySqlList)) {
+                $this->resprints = ' AND (' . implode(' AND ', $searchCategorySqlList) . ')';
             }
         }
 
@@ -1232,24 +1214,15 @@ class ActionsDoliSIRH
     {
         global $db, $user;
 
-        if ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-            // Filter on categories.
-            if (isModEnabled('categorie') && $user->hasRight('categorie', 'lire')) {
-                require_once DOL_DOCUMENT_ROOT . '/core/class/html.formcategory.class.php';
-                $formCategory = new FormCategory($db);
-                switch ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-                    case 'invoicelist' :
-                        $type = 'facture';
-                        break;
-                    case 'invoicereclist' :
-                        $type = 'facturerec';
-                        break;
-                    default :
-                        $type = '';
-                        break;
-                }
-                $this->resprints = $formCategory->getFilterBox($type, GETPOST('search_category_' . $type . '_list', 'array'));
-            }
+        // HookManager does not empty resprints between two methods : a value left by a previous hook would be printed
+        $this->resprints = '';
+
+        // Filter on categories.
+        $type = $this->getInvoiceListCategoryType($parameters);
+        if ($type && isModEnabled('categorie') && $user->hasRight('categorie', 'lire')) {
+            require_once DOL_DOCUMENT_ROOT . '/core/class/html.formcategory.class.php';
+            $formCategory = new FormCategory($db);
+            $this->resprints = $formCategory->getFilterBox($type, $this->getInvoiceListSearchCategories($type));
         }
 
         return 0; // or return 1 to replace standard code
@@ -1258,24 +1231,59 @@ class ActionsDoliSIRH
     /**
      *  Overloading the printFieldListSearchParam function : replacing the parent's function with the one below
      *
-     * @param  array               $parameters Hook metadata (context, etc...).
-     * @param  CommonObject|string $object     The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...).
-     * @return int                             0 < on error, 0 on success, 1 to replace standard code.
+     * @param  array $parameters Hook metadata (context, etc...).
+     * @return int               0 < on error, 0 on success, 1 to replace standard code.
      */
-    public function printFieldListSearchParam(array $parameters, $object): int
+    public function printFieldListSearchParam(array $parameters): int
     {
-        if ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
-            if (isModEnabled('categorie')) {
-                $searchCategoryObjectList = GETPOST('search_category_' . $object->element . '_list', 'array');
-                if (!empty($searchCategoryObjectList)) {
-                    foreach ($searchCategoryObjectList as $searchCategoryObject) {
-                        $this->resprints = '&search_category_' . $object->element . '_list[]=' . urlencode($searchCategoryObject);
-                    }
-                }
+        // HookManager does not empty resprints between two methods : the tags are added to an empty string
+        $this->resprints = '';
+
+        $type = $this->getInvoiceListCategoryType($parameters);
+        if ($type && isModEnabled('categorie')) {
+            foreach ($this->getInvoiceListSearchCategories($type) as $searchCategory) {
+                $this->resprints .= '&search_category_' . $type . '_list[]=' . urlencode((string) $searchCategory);
             }
         }
 
         return 0; // or return 1 to replace standard code
+    }
+
+    /**
+     * Return the DoliSIRH tag type of the invoice list shown : invoices or invoice templates
+     *
+     * @param  array  $parameters Hook metadata (context, etc...)
+     * @return string             Category type : facture, facturerec, empty string out of these lists
+     */
+    private function getInvoiceListCategoryType(array $parameters): string
+    {
+        switch ($this->getActiveContext($parameters, ['invoicelist', 'invoicereclist'])) {
+            case 'invoicelist':
+                return 'facture';
+            case 'invoicereclist':
+                return 'facturerec';
+            default:
+                return '';
+        }
+    }
+
+    /**
+     * Return the tags selected in the DoliSIRH tag filter of an invoice list
+     *
+     * The button that removes the filters posts the whole form : the core only empties its own filters, this one is
+     * emptied here
+     *
+     * @param  string $type Category type : facture or facturerec
+     * @return int[]        Selected tag ids, -2 for the invoices without tag
+     */
+    private function getInvoiceListSearchCategories(string $type): array
+    {
+        // All tests are required to be compatible with all browsers, as in the core lists
+        if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter', 'alpha') || GETPOST('button_removefilter.x', 'alpha')) {
+            return [];
+        }
+
+        return array_map('intval', GETPOST('search_category_' . $type . '_list', 'array'));
     }
 
     /**

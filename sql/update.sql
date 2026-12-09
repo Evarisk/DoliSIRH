@@ -25,3 +25,12 @@ RENAME TABLE `llx_categorie_invoicerec` TO `llx_categorie_facturerec`;
 ALTER TABLE `llx_categorie_facturerec` CHANGE `fk_invoicerec` `fk_facturerec` INT NOT NULL;
 
 ALTER TABLE `llx_dolisirh_timesheetdet` ADD `entity` INT NOT NULL DEFAULT '1' AFTER `rowid`;
+
+-- #639 : horaires vides enregistrés en « BadFirstParameterForGETPOST » avant le correctif de GETPOST (b0f05b4, 23.0.0)
+UPDATE `llx_element_workinghours` SET `schedule_monday` = '' WHERE `schedule_monday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_tuesday` = '' WHERE `schedule_tuesday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_wednesday` = '' WHERE `schedule_wednesday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_thursday` = '' WHERE `schedule_thursday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_friday` = '' WHERE `schedule_friday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_saturday` = '' WHERE `schedule_saturday` = 'BadFirstParameterForGETPOST';
+UPDATE `llx_element_workinghours` SET `schedule_sunday` = '' WHERE `schedule_sunday` = 'BadFirstParameterForGETPOST';
