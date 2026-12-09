@@ -133,8 +133,11 @@ if ($resEmp) {
 
 // Load existing timesheets for the selected month indexed by fk_user_assign.
 $timesheetsByUser = [];
-$sqlTs            = 'SELECT t.rowid, t.ref, t.label, t.status, t.fk_user_assign, t.date_start, t.date_end';
+$timesheetAuthors = [];
+$sqlTs            = 'SELECT t.rowid, t.ref, t.label, t.status, t.fk_user_assign, t.date_start, t.date_end, t.date_creation, t.fk_user_creat,';
+$sqlTs           .= ' uc.firstname AS author_firstname, uc.lastname AS author_lastname';
 $sqlTs           .= ' FROM ' . MAIN_DB_PREFIX . 'dolisirh_timesheet AS t';
+$sqlTs           .= ' LEFT JOIN ' . MAIN_DB_PREFIX . 'user AS uc ON uc.rowid = t.fk_user_creat';
 $sqlTs           .= ' WHERE t.entity IN (' . getEntity('timesheet') . ')';
 $sqlTs           .= ' AND t.status >= 0';
 $sqlTs           .= " AND t.date_start <= '" . $db->idate($lastDayToShow + 86399) . "'";
@@ -153,11 +156,21 @@ if ($resTs) {
             $tsObj->fk_user_assign = $uid;
             $tsObj->date_start     = $db->jdate($objTs->date_start);
             $tsObj->date_end       = $db->jdate($objTs->date_end);
+            $tsObj->date_creation  = $db->jdate($objTs->date_creation);
+            $tsObj->fk_user_creat  = (int) $objTs->fk_user_creat;
             $timesheetsByUser[$uid] = $tsObj;
+
+            $timesheetAuthors[$tsObj->id] = dolGetFirstLastname((string) $objTs->author_firstname, (string) $objTs->author_lastname);
         }
     }
     $db->free($resTs);
 }
+
+// Signatures of the timesheets of the month, for the follow-up columns
+$timeSheetIDs    = array_map(static function (TimeSheet $timeSheet): int {
+    return (int) $timeSheet->id;
+}, array_values($timesheetsByUser));
+$signatureStates = timesheet_get_signature_states($timeSheetIDs);
 
 $daysInRange      = dolisirh_num_between_days($firstDayToShow, $lastDayToShow, 1);
 $timesheetTaskIDs = get_timesheet_task_ids();
@@ -178,6 +191,12 @@ print '<span class="ts-page-period-label">' . dol_escape_htmltag($periodTitle) .
 print '<a class="ts-page-nav-btn" href="' . $_SERVER['PHP_SELF'] . '?year=' . $nextYear . '&month=' . $nextMonth . '" title="' . dol_escape_htmltag($langs->transnoentities('Next')) . '">&rsaquo;</a>';
 print '<a class="ts-page-nav-btn" href="' . dol_buildpath('/dolisirh/view/timesheet/timesheet_list.php', 1) . '">' . $langs->trans('TimeSheetList') . '</a>';
 print '</div>';
+print '</div>';
+
+// Titles of the follow-up columns, at the end of the employee rows
+print '<div class="ts-emp-head">';
+print '<span class="ts-emp-head-sign">' . $langs->trans('TimeSheetSignedColumn') . '</span>';
+print '<span class="ts-emp-head-sent">' . $langs->trans('TimeSheetSentColumn') . '</span>';
 print '</div>';
 
 // The employee cards take the time spent colors of the module setup, as the days bands
@@ -304,6 +323,14 @@ foreach ($employees as $empID => $empUser) {
 
     // Right horizontal strip of daily calendar cards for this employee.
     print timesheet_render_daily_calendar($empTimeSheet, $firstDayToShow, $lastDayToShow, $empWorkingHours);
+
+    // Follow-up of the timesheet: signatures, then the date it was made, or a button to make it when there is none
+    print timesheet_render_signature_cell($empTimeSheet, $signatureStates[$empTimeSheet->id] ?? []);
+    if ($empTimeSheet->id > 0) {
+        print timesheet_render_sent_cell($empTimeSheet, $timesheetAuthors[$empTimeSheet->id] ?? '');
+    } else {
+        print timesheet_render_create_cell($empUser, $year, $month);
+    }
 
     print '</div>';
 }
