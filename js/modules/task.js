@@ -54,11 +54,14 @@ window.dolisirh.task.init = function() {
  * @memberof DoliSIRH_Task
  *
  * @since   1.1.0
- * @version 1.4.0
+ * @version 23.2.4
  *
  * @returns {void}
  */
 window.dolisirh.task.event = function() {
+    $(document).on('change', '#addtimeform #re', window.dolisirh.task.submitSearch);
+    $(document).on('click', '#addtimeform #reButtonNow', window.dolisirh.task.submitSearch);
+    $(document).on('keydown', '#addtimeform input[type="text"], #addtimeform input[type="number"]', window.dolisirh.task.searchOnEnter);
     $(document).on('click', '.auto-fill-timespent', window.dolisirh.task.addTimeSpent);
     $(document).on('click', '.auto-fill-timespent-project', window.dolisirh.task.divideTimeSpent);
     $(document).on('click', '.show-only-favorite-tasks', window.dolisirh.task.showOnlyFavoriteTasks);
@@ -69,6 +72,45 @@ window.dolisirh.task.event = function() {
     $(document).on('click', '.timespent-create', window.dolisirh.task.createTimeSpent);
     $(document).on('click', '.toggleTaskFavorite', window.dolisirh.task.toggleTaskFavorite);
     $(document).on('click', '.unassign-task, .unassign-project', window.dolisirh.task.unassign);
+};
+
+/**
+ * Run the list search of the time spent page: it also takes the date picked at the top right.
+ *
+ * @memberof DoliSIRH_Task
+ *
+ * @since   23.2.4
+ * @version 23.2.4
+ *
+ * @return {void}
+ */
+window.dolisirh.task.submitSearch = function() {
+    $('#addtimeform .button_search').first().trigger('click');
+};
+
+/**
+ * Enter in a field runs the list search: the first submit button of the form is "assign task", the browser would press it.
+ * In the date field, the change event updates the hidden day/month/year fields first, then submits.
+ *
+ * @memberof DoliSIRH_Task
+ *
+ * @since   23.2.4
+ * @version 23.2.4
+ *
+ * @param  {Event} event Keydown event.
+ * @return {void}
+ */
+window.dolisirh.task.searchOnEnter = function(event) {
+    if (event.key !== 'Enter') {
+        return;
+    }
+
+    event.preventDefault();
+    if (this.id === 're') {
+        $(this).trigger('change');
+    } else {
+        window.dolisirh.task.submitSearch();
+    }
 };
 
 /**
