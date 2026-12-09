@@ -90,6 +90,23 @@ function timesheet_keep_user_assign_selectable(TimeSheet $object, int $userID): 
 }
 
 /**
+ * Quantity of a payroll item posted by the timesheet card: "1,5" or "1.5" as typed in the stepper.
+ *
+ * @return float|null Quantity, null when missing, not a number or negative.
+ */
+function timesheet_get_posted_line_qty(): ?float
+{
+    $qty = trim(GETPOST('qty', 'alpha'));
+    if ($qty === '') {
+        return null;
+    }
+
+    $qty = price2num($qty);
+
+    return is_numeric($qty) && $qty >= 0 ? (float) $qty : null;
+}
+
+/**
  * CSS custom properties of the time spent colors of the module setup: exceeded, not exceeded or not clocked, perfect.
  *
  * The days band, the employee cards of the timesheets page and the PWA read them, so that they follow the setup as the
@@ -366,6 +383,270 @@ function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow,
     }
 
     $out .= '</div>';
+
+    return $out;
+}
+
+/**
+ * Load the signatures of several timesheets in one query.
+ *
+ * A signatory marked absent counts as done, as for the lock of the timesheet (SaturneSignature::checkSignatoriesSignatures()).
+ *
+ * @param  int[] $timeSheetIDs IDs of the timesheets.
+ * @return array<int, array{missing: int, last_date: int, signatories: array<int, array{name: string, role: string, state: string, date: int}>}> Signatures by timesheet ID.
+ * @throws Exception
+ */
+function timesheet_get_signature_states(array $timeSheetIDs): array
+{
+    global $db;
+
+    $timeSheetIDs = array_filter(array_map('intval', $timeSheetIDs));
+    if (empty($timeSheetIDs)) {
+        return [];
+    }
+
+    dol_include_once('/saturne/class/saturnesignature.class.php');
+
+    $states = [];
+
+    $sql  = 'SELECT s.fk_object, s.role, s.status, s.attendance, s.firstname, s.lastname, s.signature_date';
+    $sql .= ' FROM ' . MAIN_DB_PREFIX . 'saturne_object_signature AS s';
+    $sql .= " WHERE s.object_type = 'timesheet' AND s.status > 0";
+    $sql .= ' AND s.fk_object IN (' . implode(',', $timeSheetIDs) . ')';
+    $sql .= ' ORDER BY s.fk_object ASC, s.rowid ASC';
+
+    $resql = $db->query($sql);
+    if (!$resql) {
+        return [];
+    }
+
+    while ($obj = $db->fetch_object($resql)) {
+        $timeSheetID = (int) $obj->fk_object;
+        if (!isset($states[$timeSheetID])) {
+            $states[$timeSheetID] = ['missing' => 0, 'last_date' => 0, 'signatories' => []];
+        }
+
+        $signatureDate = !empty($obj->signature_date) ? (int) $db->jdate($obj->signature_date) : 0;
+        if ((int) $obj->status == SaturneSignature::STATUS_SIGNED) {
+            $state = 'signed';
+            $states[$timeSheetID]['last_date'] = max($states[$timeSheetID]['last_date'], $signatureDate);
+        } elseif ((int) $obj->attendance == SaturneSignature::ATTENDANCE_ABSENT) {
+            $state = 'absent';
+        } else {
+            $state = 'pending';
+            $states[$timeSheetID]['missing']++;
+        }
+
+        $states[$timeSheetID]['signatories'][] = [
+            'name'  => trim($obj->firstname . ' ' . $obj->lastname),
+            'role'  => (string) $obj->role,
+            'state' => $state,
+            'date'  => $signatureDate,
+        ];
+    }
+    $db->free($resql);
+
+    return $states;
+}
+
+/**
+ * Render the signature cell of an employee row on the timesheets page.
+ *
+ * Signed by all: a check. Validated and waiting for signatures: a person with the number of missing signatures.
+ * No timesheet, no signatory or a draft timesheet: an empty cell.
+ *
+ * @param  TimeSheet $object         Timesheet of the employee for the month, id 0 when there is none.
+ * @param  array     $signatureState Signatures of the timesheet, see timesheet_get_signature_states().
+ * @return string                    HTML output.
+ */
+function timesheet_render_signature_cell(TimeSheet $object, array $signatureState): string
+{
+    global $langs;
+
+    $signatories = $signatureState['signatories'] ?? [];
+    $missing     = (int) ($signatureState['missing'] ?? 0);
+
+    if ($object->id <= 0 || empty($signatories) || ($missing > 0 && $object->status == TimeSheet::STATUS_DRAFT)) {
+        return '<div class="ts-emp-follow ts-emp-sign is-empty"></div>';
+    }
+
+    $isSigned = ($missing === 0);
+    $url      = dol_buildpath('/saturne/view/saturne_attendants.php', 1) . '?module_name=DoliSIRH&object_type=timesheet&document_type=TimeSheetDocument&attendant_table_mode=simple&id=' . (int) $object->id;
+
+    $out  = '<a class="ts-emp-follow ts-emp-sign ' . ($isSigned ? 'is-signed' : 'is-pending') . '" href="' . dol_escape_htmltag($url) . '">';
+    if ($isSigned) {
+        $out .= '<i class="fas fa-check"></i>';
+    } else {
+        $out .= '<i class="fas fa-user"></i>';
+        $out .= '<span class="ts-emp-follow-badge">' . $missing . '</span>';
+    }
+
+    // Hover tooltip with the state of each signatory
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($object->ref) . '</span>';
+    if ($isSigned) {
+        $statusText = $langs->transnoentities('TimeSheetSignedByAll');
+        if ($signatureState['last_date'] > 0) {
+            $statusText .= ' ' . $langs->transnoentities('TimeSheetOnDate', dol_print_date($signatureState['last_date'], '%d/%m', 'tzuserrel'));
+        }
+        $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($statusText) . '</span>';
+    } else {
+        $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSignaturesMissing', $missing)) . '</span>';
+    }
+    $out .= '</div>';
+
+    foreach ($signatories as $signatory) {
+        if ($signatory['state'] === 'signed') {
+            $stateText = $langs->transnoentities('Signed') . ($signatory['date'] > 0 ? ' ' . $langs->transnoentities('TimeSheetOnDate', dol_print_date($signatory['date'], 'day', 'tzuserrel')) : '');
+        } elseif ($signatory['state'] === 'absent') {
+            $stateText = $langs->transnoentities('Absent');
+        } else {
+            $stateText = $langs->transnoentities('PendingSignature');
+        }
+
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($signatory['name'] . ' (' . $langs->transnoentities($signatory['role']) . ')') . '</span>';
+        $out .= '<span class="ts-cal-tt-right ts-emp-follow-' . $signatory['state'] . '">' . dol_escape_htmltag($stateText) . '</span>';
+        $out .= '</div>';
+    }
+
+    $out .= '</div>';
+    $out .= '</a>';
+
+    return $out;
+}
+
+/**
+ * Render the "transmitted" cell of an employee row on the timesheets page: date the timesheet was made, empty without timesheet.
+ *
+ * A draft timesheet is not transmitted yet: the cell says so instead of giving the date. A locked or archived one, that
+ * can no longer change, has a padlock.
+ *
+ * @param  TimeSheet $object     Timesheet of the employee for the month, id 0 when there is none, with its date_creation.
+ * @param  string    $authorName Name of the user who made the timesheet.
+ * @return string                HTML output.
+ */
+function timesheet_render_sent_cell(TimeSheet $object, string $authorName): string
+{
+    global $langs;
+
+    $madeDate = (int) $object->date_creation;
+    if ($object->id <= 0 || $madeDate <= 0) {
+        return '<div class="ts-emp-follow ts-emp-sent is-empty"></div>';
+    }
+
+    $url      = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?id=' . (int) $object->id;
+    $isDraft  = ((int) $object->status === TimeSheet::STATUS_DRAFT);
+    $isLocked = ((int) $object->status >= TimeSheet::STATUS_LOCKED);
+
+    if ($isDraft) {
+        $out  = '<a class="ts-emp-follow ts-emp-sent is-draft" href="' . dol_escape_htmltag($url) . '">';
+        $out .= '<i class="fas fa-pencil-alt"></i>';
+        $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('Draft')) . '</span>';
+    } else {
+        $out  = '<a class="ts-emp-follow ts-emp-sent is-sent" href="' . dol_escape_htmltag($url) . '">';
+        $out .= '<i class="fas fa-' . ($isLocked ? 'lock' : 'calendar-check') . '"></i>';
+        $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetOnDate', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    }
+
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($object->ref) . '</span>';
+    if ($isDraft) {
+        $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('TimeSheetNotSentYet')) . '</span>';
+    } else {
+        $out .= '<span class="ts-cal-tt-status cal-day-ok">' . dol_escape_htmltag($langs->transnoentities('TimeSheetSentOn', dol_print_date($madeDate, '%d/%m', 'tzuserrel'))) . '</span>';
+    }
+    $out .= '</div>';
+    if ($isLocked) {
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('Status')) . '</span>';
+        $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag($langs->transnoentities((int) $object->status === TimeSheet::STATUS_ARCHIVED ? 'Archived' : 'Locked')) . '</span>';
+        $out .= '</div>';
+    }
+    $out .= '<div class="ts-cal-tt-row">';
+    $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('DateCreation')) . '</span>';
+    $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag(dol_print_date($madeDate, 'dayhour', 'tzuserrel')) . '</span>';
+    $out .= '</div>';
+    if ($authorName !== '') {
+        $out .= '<div class="ts-cal-tt-row">';
+        $out .= '<span class="ts-cal-tt-left">' . dol_escape_htmltag($langs->transnoentities('Author')) . '</span>';
+        $out .= '<span class="ts-cal-tt-right">' . dol_escape_htmltag($authorName) . '</span>';
+        $out .= '</div>';
+    }
+    $out .= '</div>';
+    $out .= '</a>';
+
+    return $out;
+}
+
+/**
+ * Render the "transmitted" cell of an employee without timesheet for the month: a button to make it.
+ *
+ * The button opens the creation form filled with the employee, the month and the label. Once saved, the form opens the new
+ * timesheet, to fill and sign it; on cancel, it comes back to the timesheets page. Shown to the users who can create
+ * timesheets. Greyed out until the timesheet of the month can be made, when the end date is checked
+ * (DOLISIRH_TIMESHEET_CHECK_DATE_END).
+ *
+ * @param  User   $employee Employee of the row.
+ * @param  int    $year     Year shown by the page.
+ * @param  int    $month    Month shown by the page.
+ * @return string           HTML output.
+ */
+function timesheet_render_create_cell(User $employee, int $year, int $month): string
+{
+    global $langs, $user;
+
+    // An external user cannot be assigned to a timesheet (filter of the field fk_user_assign)
+    if (!$user->hasRight('dolisirh', 'timesheet', 'write') || !empty($employee->socid)) {
+        return '<div class="ts-emp-follow ts-emp-sent is-empty"></div>';
+    }
+
+    $firstDay   = dol_get_first_day($year, $month);
+    $lastDay    = dol_get_last_day($year, $month);
+    $monthLabel = dol_print_date($firstDay, '%B %Y');
+    $fullName   = $employee->getFullName($langs, 0, 0);
+
+    $creationStartDate = timesheet_get_creation_start_date($lastDay);
+    $isCreatable       = !getDolGlobalInt('DOLISIRH_TIMESHEET_CHECK_DATE_END') || $creationStartDate <= dol_now();
+
+    if ($isCreatable) {
+        // No backtopage: once saved, the card opens the new timesheet
+        $backToPage = dol_buildpath('/dolisirh/view/timesheet/timesheet_page.php', 1) . '?year=' . $year . '&month=' . $month;
+        $firstDate  = dol_getdate($firstDay);
+        $lastDate   = dol_getdate($lastDay);
+        $url        = dol_buildpath('/dolisirh/view/timesheet/timesheet_card.php', 1) . '?' . http_build_query([
+            'action'              => 'create',
+            'fk_user_assign'      => (int) $employee->id,
+            'label'               => $langs->transnoentities('TimeSheet') . ' ' . $monthLabel . ' ' . $fullName,
+            'date_startday'       => $firstDate['mday'],
+            'date_startmonth'     => $firstDate['mon'],
+            'date_startyear'      => $firstDate['year'],
+            'date_endday'         => $lastDate['mday'],
+            'date_endmonth'       => $lastDate['mon'],
+            'date_endyear'        => $lastDate['year'],
+            'backtopageforcancel' => $backToPage,
+        ], '', '&');
+
+        $out     = '<a class="ts-emp-follow ts-emp-sent is-create" href="' . dol_escape_htmltag($url) . '">';
+        $rowText = $langs->transnoentities('TimeSheetCreateFor', $monthLabel, $fullName);
+    } else {
+        $out     = '<div class="ts-emp-follow ts-emp-sent is-create-disabled">';
+        $rowText = $langs->transnoentities('TimeSheetCreatableFrom', dol_print_date($creationStartDate, 'day'));
+    }
+
+    $out .= '<i class="fas fa-plus"></i>';
+    $out .= '<span class="ts-emp-sent-date">' . dol_escape_htmltag($langs->transnoentities('TimeSheetCreate')) . '</span>';
+
+    $out .= '<div class="ts-emp-follow-tooltip">';
+    $out .= '<div class="ts-cal-tt-header">';
+    $out .= '<span>' . dol_escape_htmltag($fullName) . '</span>';
+    $out .= '<span class="ts-cal-tt-status cal-day-ko">' . dol_escape_htmltag($langs->transnoentities('NoTimeSheet')) . '</span>';
+    $out .= '</div>';
+    $out .= '<div class="ts-cal-tt-row"><span class="ts-cal-tt-left">' . dol_escape_htmltag($rowText) . '</span></div>';
+    $out .= '</div>';
+    $out .= ($isCreatable ? '</a>' : '</div>');
 
     return $out;
 }

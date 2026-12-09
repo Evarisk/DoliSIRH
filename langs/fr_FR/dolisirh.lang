@@ -26,6 +26,9 @@ DoliSIRHDescriptionLong = Simplification de la gestion du temps. <br> Générati
 # Config page - Page d'administration
 #
 
+# Tab groups - Groupes d'onglets
+TabGroupTimeSpent = Temps passé
+
 # Projects and tasks - Projets et tâches
 HRProject                           = Projet Ressources Humaines
 ProjectsAndTasks                    = Projets et tâches
@@ -229,8 +232,8 @@ TimeSpentMustBeCompleted                      = Attention, toutes tes heures de 
 TimeSpentDiff                                 = Attention, tu as consommé trop d'heures de travail (%s - %s) <br> Va sur ton pointage de temps du mois de %s pour arranger cela
 GoToTimeSpent                                 = Aller sur le pointage de  temps du mois de %s
 ErrorLinkedElementTimeSheetTimeSpent          = Erreur liens entre navette et temps consommé <br> il existe déjà une navette lié au temps consommé affecté à l'utilisateur %s sur la période de %s au %s
-RemoveFileTimeSheet                           = Supprimer la fiche navette
-ConfirmRemoveFileTimeSheet                    = Êtes-vous sûr de vouloir <b>supprimer la fiche navette</b> ? La fiche navette sera supprimer <b>ainsi que les liens entre la navette et le temps consommé</b>. <br> De plus la navette retournera au statut brouillon.
+RemoveFileTimeSheet                           = Supprimer le document de la navette
+ConfirmRemoveFileTimeSheet                    = Êtes-vous sûr de vouloir <b>supprimer ce document</b> ? La navette <b>repassera au statut brouillon</b>, ses <b>signatures seront effacées</b> et ses liens avec le temps consommé supprimés.
 ErrorDateEndTimeSheet                         = Erreur : la navette se terminant le %s ne peut être faite qu'à partir du %s
 ErrorDateTimeSheet                            = Erreur date début de navette %s supérieure à la date fin de navette %s
 ErrorConfigWorkingHours                       = Erreur : configuration des heures de travail manquantes
@@ -258,6 +261,17 @@ UserAssign                         = Utilisateur assigné
 ConsumedWorkingDayMonth            = Nombre de jour pointés :
 ExpectedWorkingDayMonth            = Nombre de jours ouvrés :
 ExpectedWorkingHoursMonthTimeSheet = Heures de travail prévues (%s - %s)
+TimeSheetSignedColumn              = Signée
+TimeSheetSentColumn                = Transmise
+TimeSheetSignedByAll               = Signée par tous
+TimeSheetSignaturesMissing         = %s signature(s) manquante(s)
+TimeSheetOnDate                    = le %s
+TimeSheetSentOn                    = Transmise le %s
+TimeSheetNotSentYet                = Brouillon, pas encore transmise
+NoTimeSheet                        = Aucune navette
+TimeSheetCreate                    = Créer
+TimeSheetCreateFor                 = Créer la navette de %s pour %s
+TimeSheetCreatableFrom             = Création possible à partir du %s
 TimesheetsCategoriesArea           = Espace des tags/catégories des navettes
 
 
@@ -304,6 +318,22 @@ TimeSheetSignatures             = Signatures
 TimeSheetSignedOn               = Signé le %s
 TimeSheetWaitingSignature       = En attente de signature
 TimeSheetGeneratedOn            = Navette générée le %s
+
+# Timesheet card - Éléments variables de paie de la fiche navette
+PayrollItem                     = Élément
+PayrollItemQuantity             = Quantité
+PayrollItemActions              = Actions
+PayrollItemAdd                  = Ajouter un élément
+PayrollItemFreeLine             = Ligne libre
+PayrollItemChooseProduct        = Produit ou service…
+PayrollItemNone                 = Aucun élément variable de paie sur cette navette.
+PayrollItemPrecision            = Précision (facultatif)
+PayrollItemPrecisionOrLabel     = Précision, ou libellé d'une ligne libre
+PayrollItemEditPrecision        = Modifier la précision
+PayrollItemDecrease             = Diminuer
+PayrollItemIncrease             = Augmenter
+PayrollItemSaved                = Enregistré
+ErrorPayrollItemRequired        = Choisissez un produit ou service, ou saisissez le libellé d'une ligne libre
 
 
 
@@ -398,6 +428,16 @@ PwaOptional                 = facultatif
 PwaNotePlaceholder          = Ce qui a été fait…
 PwaNoProjectFound           = Aucun projet trouvé
 PwaNoTaskFound              = Aucune tâche trouvée
+PwaPickTask                 = Choisir une tâche
+PwaPickProject              = Choisir un projet
+PwaPickBackToProjects       = Retour aux projets
+PwaSearchProject            = Rechercher un projet
+PwaSearchTask               = Rechercher une tâche
+PwaLoading                  = Chargement…
+PwaCreateTask               = Créer la tâche %s
+PwaTaskCreated              = Tâche %s créée
+PwaPlanned                  = prévu %s
+PwaSpent                    = passé %s
 PwaNetworkError             = Erreur réseau
 PwaNoWorkingHoursTitle      = Aucun horaire de travail renseigné
 PwaNoWorkingHours           = Le temps attendu reste à 0 h chaque jour, comme sur ta navette.

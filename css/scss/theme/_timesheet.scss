@@ -460,7 +460,8 @@
     }
 
     &:nth-child(-n+2) {
-      .ts-emp-tooltip {
+      .ts-emp-tooltip,
+      .ts-emp-follow-tooltip {
         bottom: auto;
         top: calc(100% + 8px);
       }
@@ -631,5 +632,180 @@
     color: #fecaca;
     font-size: 10.5px;
     font-weight: 600;
+  }
+
+  /* Follow-up columns at the end of the employee rows: signatures, then last sending by email.
+     The titles take the padding and border of a row so that they stand above the cells. */
+  .ts-emp-head {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 0 11px;
+    margin: -6px 0 4px;
+
+    span {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #475569;
+      text-align: center;
+    }
+  }
+
+  .ts-emp-head-sign {
+    flex: 0 0 64px;
+  }
+
+  .ts-emp-head-sent {
+    flex: 0 0 76px;
+  }
+
+  .ts-emp-follow {
+    flex: 0 0 64px;
+    width: 64px;
+    height: 66px;
+    border-radius: 8px;
+    border: 1.5px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b !important;
+    text-decoration: none !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    position: relative;
+    box-sizing: border-box;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+
+    &.ts-emp-sent {
+      flex-basis: 76px;
+      width: 76px;
+    }
+
+    &.is-empty {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    &.is-signed {
+      background: var(--dolisirh-perfect-tint, #dcfce7);
+      border-color: var(--dolisirh-perfect, #22c55e);
+      color: var(--dolisirh-perfect-text, #14532d) !important;
+      font-size: 22px;
+    }
+
+    &.is-pending {
+      background: var(--dolisirh-not-exceeded-tint, #ffedd5);
+      border-color: var(--dolisirh-not-exceeded, #f97316);
+      color: var(--dolisirh-not-exceeded-text, #9a3412) !important;
+      font-size: 22px;
+    }
+
+    &.is-sent {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #1d4ed8 !important;
+      font-size: 13px;
+    }
+
+    /* Draft timesheet: made but not transmitted yet */
+    &.is-draft {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #475569 !important;
+      font-size: 13px;
+    }
+
+    /* No timesheet yet: a dashed button to make it, greyed until it can be made */
+    &.is-create,
+    &.is-create-disabled {
+      border-style: dashed;
+      background: #ffffff;
+      font-size: 13px;
+    }
+
+    &.is-create {
+      border-color: #93c5fd;
+      color: #1d4ed8 !important;
+    }
+
+    &.is-create-disabled {
+      color: #94a3b8 !important;
+      cursor: not-allowed;
+    }
+
+    &:hover {
+      z-index: 30;
+
+      .ts-emp-follow-tooltip {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+      }
+    }
+  }
+
+  a.ts-emp-follow:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  .ts-emp-follow-badge {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--dolisirh-not-exceeded, #f97316);
+    color: var(--dolisirh-not-exceeded-contrast, #ffffff);
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+    box-sizing: border-box;
+  }
+
+  .ts-emp-sent-date {
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  /* The cells end the row: the tooltip opens to the left */
+  .ts-emp-follow-tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    transform: translateY(4px);
+    min-width: 320px;
+    max-width: 380px;
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+    z-index: 1000;
+
+    .ts-emp-follow-signed {
+      color: #4ade80;
+    }
+
+    .ts-emp-follow-pending {
+      color: #fdba74;
+    }
+
+    .ts-emp-follow-absent {
+      color: #94a3b8;
+    }
   }
 }

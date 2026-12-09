@@ -35,7 +35,7 @@ class modDoliSIRH extends DolibarrModules
     /**
      * @var int[] Minimum version of Saturne required by module, same format as need_dolibarr_version: checked by init() and by the Saturne index page
      */
-    public $need_saturne_version = [23, 10, 1];
+    public $need_saturne_version = [23, 13, 0];
 
     /**
      * Constructor. Define names, constants, directories, boxes, permissions.
@@ -83,7 +83,7 @@ class modDoliSIRH extends DolibarrModules
         $this->editor_url  = 'https://evarisk.com';
 
         // Possible values for version are: 'development', 'experimental', 'dolibarr', 'dolibarr_deprecated' or a version string like 'x.y.z'.
-        $this->version = '23.2.3';
+        $this->version = '23.3.0';
 
         // Url to the file with your last numberversion of this module.
         //$this->url_last_version = 'http://www.example.com/versionmodule.txt';
@@ -312,9 +312,11 @@ class modDoliSIRH extends DolibarrModules
 
         // Cronjobs (List of cron jobs entries to add when module is enabled).
         // unit_frequency must be 60 for minute, 3600 for hour, 86400 for day, 604800 for week.
+        // Labels are translation keys ("Key:langfile", translated on display): the core finds a job by its label, a
+        // translated one added a copy of the job at each activation in another language (Saturne#2006)
         $this->cronjobs = [
             0 => [
-                'label'         => $langs->transnoentities('checkDateEndJob'),
+                'label'         => 'checkDateEndJob:saturne@saturne',
                 'jobtype'       => 'method',
                 'class'         => '/saturne/class/saturnecertificate.class.php',
                 'objectname'    => 'SaturneCertificate',
@@ -849,6 +851,18 @@ class modDoliSIRH extends DolibarrModules
                         setEventMessage($langs->trans('NewHRProjectCreated', $project->title, $project->ref));
                     }
                 }
+            }
+        }
+
+        // Jobs stored under a translated label take their key and lose their copies, before insert_cronjobs() looks for
+        // them. A Saturne without the helper keeps the translated labels: the key would add a copy of each job
+        if (function_exists('saturne_migrate_cronjob_labels')) {
+            if (saturne_migrate_cronjob_labels($this) < 0) {
+                return -1;
+            }
+        } else {
+            foreach ($this->cronjobs as $key => $cronjob) {
+                $this->cronjobs[$key]['label'] = $langs->transnoentities(preg_replace('/:.*$/', '', $cronjob['label']));
             }
         }
 
