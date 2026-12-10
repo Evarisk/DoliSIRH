@@ -475,7 +475,7 @@ switch ($viewMode) {
         break;
     default :
         $nav = '<a class="inline-block valignmiddle" href="?year=' . $prevYear . '&month=' . $prevMonth . $param . '">' . img_previous($langs->trans('Previous')) . '</a>';
-        $nav .= '<span id="month_name">' . dol_print_date(dol_mktime(0, 0, 0, $month, $day, $year), '%B %Y') . '</span>';
+        $nav .= '<span id="month_name">' . dol_print_date($firstDayToShow, '%B %Y') . '</span>'; // Not the day of the request: the 31st of a shorter month falls in the next one.
         $nav .= '<a class="inline-block valignmiddle" href="?year=' . $nextYear . '&month=' . $nextMonth . $param . '">'.img_next($langs->trans('Next')) . '</a>';
         break;
 }
@@ -631,11 +631,7 @@ for ($idw = 0; $idw < $daysInRange; $idw++) {
 
     print '<th width="6%" class="center bold ' . $idw . ' ' . $cellCSS . '" style="font-size : 12px">';
     print dol_print_date($dayInLoop, '%a');
-    $splittedDate = preg_split('/\//', dol_print_date($dayInLoop, 'day'));
-    $day   = $splittedDate[0];
-    $month = $splittedDate[1];
-    $year  = $splittedDate[2];
-    print '<a href="timespent_range.php?year=' . $year . '&month=' . $month . '&day=' . $day . '&search_user_id=' . $userTmp->id . '&view_mode=day"><i class="fas fa-external-link-alt"></i></a>';
+    print '<a href="timespent_range.php?year=' . dol_print_date($dayInLoop, '%Y') . '&month=' . dol_print_date($dayInLoop, '%m') . '&day=' . dol_print_date($dayInLoop, '%d') . '&search_user_id=' . $userTmp->id . '&view_mode=day"><i class="fas fa-external-link-alt"></i></a>';
     print '<br>' . dol_print_date($dayInLoop, '%d/%m') . '</th>';
 }
 print_liste_field_titre('', $_SERVER['PHP_SELF'], '', '', '', '', $sortField, $sortOrder, 'center maxwidthsearch');
@@ -658,7 +654,7 @@ if ($conf->use_javascript_ajax) {
     print $langs->trans('Total');
     print '<span class="opacitymediumbycolor">  - ';
     if ($viewMode == 'month') {
-        print $langs->trans('ExpectedWorkingHoursMonth', dol_print_date(dol_mktime(0, 0, 0, $month, $day, $year), '%B %Y'));
+        print $langs->trans('ExpectedWorkingHoursMonth', dol_print_date($firstDayToShow, '%B %Y'));
     } else {
         print $langs->trans('ExpectedWorkingHoursWeek', dol_print_date($firstDayToShow, 'dayreduceformat'), dol_print_date($lastDayOfRange, 'dayreduceformat'));
     }
