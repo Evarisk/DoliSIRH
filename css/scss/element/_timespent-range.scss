@@ -1,0 +1,5 @@
+/* Time spent screen: the calendar of the date picker (top right) opens over the sticky header of the grid.
+   The Dolibarr theme pins it at 1010 (!important), under that header (1040) and its first cell (1100). */
+body.dolisirh-timespent-range div#ui-datepicker-div {
+  z-index: 1101 !important;
+}

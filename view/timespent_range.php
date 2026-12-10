@@ -450,7 +450,7 @@ $tasksArray = get_tasks_array(0, 0, ($project->id ?: 0), 0, 0, $searchProjectRef
 $tasksRole    = $task->getUserRolesForProjectsOrTasks(0, $userTmp, ($project->id ?: 0), 0, $onlyOpenedProject);
 $projectsRole = $task->getUserRolesForProjectsOrTasks($userTmp, 0, ($project->id ?: 0), 0, $onlyOpenedProject);
 
-saturne_header(0,'', $title, $help_url);
+saturne_header(0,'', $title, $help_url, '', 0, 0, [], [], '', 'dolisirh-timespent-range');
 
 $param  = (dol_strlen($viewMode) > 0 ? '&view_mode=' . urlencode($viewMode) : '');
 $param .= ($mode ? '&mode=' . urlencode($mode) : '');
@@ -479,8 +479,7 @@ switch ($viewMode) {
         $nav .= '<a class="inline-block valignmiddle" href="?year=' . $nextYear . '&month=' . $nextMonth . $param . '">'.img_next($langs->trans('Next')) . '</a>';
         break;
 }
-$nav .= $form->selectDate(-1, '', 0, 0, 2, 'addtime', 1, 1);
-$nav .= '<button type="submit" name="button_search_x" class="bordertransp"><span class="fa fa-search"></span></button>';
+$nav .= $form->selectDate(-1, '', 0, 0, 2, 'addtime', 1, 1); // No search button of its own: picking a date submits the list search (see task.js).
 
 print '<form name="addtime" id="addtimeform" method="POST" action="' . $_SERVER['PHP_SELF'] . '">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -519,7 +518,7 @@ print '</div>';
 
 print dol_get_fiche_end();
 
-print '<div class="floatright right'. ($conf->dol_optimize_smallscreen ? ' centpercent' : '') . '">' . $nav . '</div>'; // We move this before the assign to components so, the default submit button is not the assign to.
+print '<div class="floatright right'. ($conf->dol_optimize_smallscreen ? ' centpercent' : '') . '">' . $nav . '</div>'; // Enter in a field runs the list search, never the "assign task" button that comes first in the form (see task.js).
 
 print '<div class="colorbacktimesheet float valignmiddle">';
 $titleAssignTask = $langs->transnoentities('AssignTaskToMe');
