@@ -261,7 +261,10 @@ class Workinghours extends CommonObject
 	 */
 	public function fetchCurrentWorkingHours(int $id, string $type)
 	{
-		$current_workinghours = $this->fetchAll('', '', 0, 0, array('element_type' => $type, 'element_id' => $id, 'status' => 1));
+		// Exact search: the filters of fetchAll() are LIKE '%value%', the user 6 was given the hours of the user 16
+		$filter = "t.element_type = '" . $this->db->escape($type) . "' AND t.element_id = " . $id . ' AND t.status = 1';
+
+		$current_workinghours = $this->fetchAll('', '', 0, 0, array('customsql' => $filter));
 		if (is_array($current_workinghours) && !empty($current_workinghours)) {
 			$current_workinghours = array_shift($current_workinghours);
 		}
