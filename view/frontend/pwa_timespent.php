@@ -119,16 +119,7 @@ $labels = [
 	'noEntry'        => $langs->transnoentities('PwaClockNoEntry'),
 	'total'          => $langs->transnoentities('Total'),
 	'noProject'      => $langs->transnoentities('PwaNoProjectFound'),
-	'noTask'         => $langs->transnoentities('PwaNoTaskFound'),
-	'pickTask'       => $langs->transnoentities('PwaPickTask'),
 	'pickProject'    => $langs->transnoentities('PwaPickProject'),
-	'searchProject'  => $langs->transnoentities('PwaSearchProject'),
-	'searchTask'     => $langs->transnoentities('PwaSearchTask'),
-	'loading'        => $langs->transnoentities('PwaLoading'),
-	'createTask'     => $langs->transnoentities('PwaCreateTask', '%s'),
-	'taskCreated'    => $langs->transnoentities('PwaTaskCreated', '%s'),
-	'planned'        => $langs->transnoentities('PwaPlanned', '%s'),
-	'spent'          => $langs->transnoentities('PwaSpent', '%s'),
 	'playVoice'      => $langs->transnoentities('PwaClockPlayVoice'),
 	'networkError'   => $langs->transnoentities('PwaNetworkError'),
 	'error'          => $langs->transnoentities('Error'),
@@ -209,7 +200,7 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 		<div id="pwa-hr-task-sections" class="ts-hr-task-sections"></div>
 	</section>
 
-	<!-- TAB 2: POINTER — started with a task and a start time, stopped with an end time, a comment and medias -->
+	<!-- TAB 2: POINTER — started with a project and a start time, stopped with an end time, a comment and medias -->
 	<section id="pwa-view-project" class="ts-tab-panel" hidden>
 		<!-- Time entry started and not stopped yet: while it runs, its card takes the place of the start panel -->
 		<div id="pwa-running" class="ts-running" hidden>
@@ -218,20 +209,20 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 		</div>
 
 		<div id="pwa-start-panel" class="ts-start">
-			<!-- One-tap tasks: HR presence and the latest tasks of the user -->
+			<!-- One-tap choices: HR presence and the latest projects of the user -->
 			<div class="ts-field" id="pwa-quick-field" hidden>
-				<label><?php echo $langs->trans('PwaQuickTasks'); ?></label>
-				<div id="pwa-quick-tasks" class="ts-quick-tasks"></div>
+				<label><?php echo $langs->trans('PwaQuickProjects'); ?></label>
+				<div id="pwa-quick-picks" class="ts-quick-picks"></div>
 			</div>
 
-			<!-- Task: one button opening the full screen picker, project then task, made for the finger -->
+			<!-- Project: one button opening the full screen picker, made for the finger. Its default task takes the time -->
 			<div class="ts-field">
-				<label id="pwa-task-pick-caption"><?php echo $langs->trans('Task'); ?></label>
-				<button type="button" id="pwa-task-pick" class="ts-task-pick" aria-haspopup="dialog" aria-labelledby="pwa-task-pick-caption pwa-task-pick-label">
-					<span id="pwa-task-pick-photo" class="ts-task-pick__photo" hidden></span>
-					<span class="ts-task-pick__text">
-						<span id="pwa-task-pick-label" class="ts-task-pick__label"><?php echo $langs->trans('PwaPickTask'); ?></span>
-						<span id="pwa-task-pick-project" class="ts-task-pick__project" hidden></span>
+				<label id="pwa-project-pick-caption"><?php echo $langs->trans('Project'); ?></label>
+				<button type="button" id="pwa-project-pick" class="ts-project-pick" aria-haspopup="dialog" aria-labelledby="pwa-project-pick-caption pwa-project-pick-label">
+					<span id="pwa-project-pick-photo" class="ts-project-pick__photo" hidden></span>
+					<span class="ts-project-pick__text">
+						<span id="pwa-project-pick-label" class="ts-project-pick__label"><?php echo $langs->trans('PwaPickProject'); ?></span>
+						<span id="pwa-project-pick-context" class="ts-project-pick__context" hidden></span>
 					</span>
 					<i class="fas fa-chevron-right" aria-hidden="true"></i>
 				</button>
@@ -352,20 +343,16 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 	</div>
 </dialog>
 
-<!-- Task picker: the whole screen, the search on top stays above the keyboard, the list fills the rest -->
+<!-- Project picker: the whole screen, the search on top stays above the keyboard, the list fills the rest -->
 <dialog id="pwa-picker" class="ts-picker" aria-labelledby="pwa-picker-title">
 	<div class="ts-picker__box">
 		<div class="ts-picker__head">
-			<button type="button" id="pwa-picker-back" class="ts-picker__icon" aria-label="<?php echo dol_escape_htmltag($langs->trans('PwaPickBackToProjects')); ?>" hidden><i class="fas fa-arrow-left"></i></button>
-			<div class="ts-picker__heading">
-				<h2 id="pwa-picker-title" class="ts-picker__title"></h2>
-				<span id="pwa-picker-subtitle" class="ts-picker__subtitle" hidden></span>
-			</div>
+			<h2 id="pwa-picker-title" class="ts-picker__title"><?php echo $langs->trans('PwaPickProject'); ?></h2>
 			<button type="button" id="pwa-picker-close" class="ts-picker__icon" aria-label="<?php echo dol_escape_htmltag($langs->trans('CloseWindowShort')); ?>"><i class="fas fa-times"></i></button>
 		</div>
 		<div class="ts-picker__search">
 			<i class="fas fa-search" aria-hidden="true"></i>
-			<input type="search" id="pwa-picker-search" autocomplete="off" enterkeyhint="search" aria-controls="pwa-picker-list">
+			<input type="search" id="pwa-picker-search" placeholder="<?php echo dol_escape_htmltag($langs->trans('PwaSearchProject')); ?>" autocomplete="off" enterkeyhint="search" aria-controls="pwa-picker-list">
 		</div>
 		<ul id="pwa-picker-list" class="ts-picker__list"></ul>
 	</div>
