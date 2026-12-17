@@ -45,6 +45,11 @@ const DOLISIRH_PWA_MEDIA_PREFIX = 'ts';
 const DOLISIRH_PWA_RUNNING_PARAM = 'DOLISIRH_PWA_RUNNING';
 
 /**
+ * Prefix of the default task of a project, SPJ_<project title>, shared with the browser extension.
+ */
+const DOLISIRH_PWA_DEFAULT_TASK_PREFIX = 'SPJ_';
+
+/**
  * Sub-directory of the DoliSIRH documents holding the medias picked before the time entry exists.
  *
  * @param  string $token Saturne upload token of the user session
@@ -79,8 +84,37 @@ function dolisirh_pwa_is_hr_project(int $projectId): bool
 }
 
 /**
- * Task the user may spend time on from the PWA, with its project: visible in the entity and not closed.
+ * Whether a task is the default one of its project, by its label starting with SPJ_, SPJ- or SPJ and a space,
+ * as the browser extension reads it. The app never names it: it shows the project instead.
+ *
+ * @param  string $label Task label
+ * @return bool
+ */
+function dolisirh_pwa_is_default_task(string $label): bool
+{
+	return (bool) preg_match('/^SPJ[_ -]/i', trim($label));
+}
+
+/**
+ * Project the user may spend time on from the PWA: visible in the entity and not closed.
  * The HR project may stay a draft.
+ *
+ * @param  DoliDB       $db        Database handler
+ * @param  int          $projectId Project ID
+ * @return Project|null            Null when no time can be spent on the project
+ */
+function dolisirh_pwa_fetch_project_for_time(DoliDB $db, int $projectId): ?Project
+{
+	$project = new Project($db);
+	if ($projectId <= 0 || $project->fetch($projectId) <= 0 || (int) $project->status === Project::STATUS_CLOSED || !in_array((int) $project->entity, explode(',', getEntity('project')))) {
+		return null;
+	}
+
+	return $project;
+}
+
+/**
+ * Task the user may spend time on from the PWA, with its project.
  *
  * @param  DoliDB     $db     Database handler
  * @param  int        $taskId Task ID
@@ -93,8 +127,8 @@ function dolisirh_pwa_fetch_task_for_time(DoliDB $db, int $taskId): ?array
 		return null;
 	}
 
-	$project = new Project($db);
-	if ($project->fetch((int) $task->fk_project) <= 0 || (int) $project->status === Project::STATUS_CLOSED || !in_array((int) $project->entity, explode(',', getEntity('project')))) {
+	$project = dolisirh_pwa_fetch_project_for_time($db, (int) $task->fk_project);
+	if ($project === null) {
 		return null;
 	}
 
@@ -180,6 +214,7 @@ function dolisirh_pwa_get_running(DoliDB $db, Conf $conf, User $user): array
 			'project_ref'   => (string) $project->ref,
 			'project_title' => (string) $project->title,
 			'is_hr'         => dolisirh_pwa_is_hr_project((int) $project->id),
+			'is_default'    => dolisirh_pwa_is_default_task((string) $task->label),
 		];
 	}
 
@@ -286,7 +321,7 @@ function dolisirh_pwa_task_dir(Conf $conf, string $projectRef, string $taskRef):
 }
 
 /**
- * Photo of a project shown by the task picker: the first image of its documents, as its thumbnail when there is one.
+ * Photo of a project shown by the project picker: the first image of its documents, as its thumbnail when there is one.
  * The images of its tasks, stored in sub-folders, are not looked at.
  *
  * @param  Conf   $conf       Dolibarr configuration
@@ -453,48 +488,50 @@ function dolisirh_pwa_get_entries_medias(Conf $conf, array $entries): array
 }
 
 /**
- * Tasks the user spent time on lately, for one-tap selection in the Pointer tab.
+ * Projects the user spent time on lately, for one-tap selection in the Pointer tab. The tasks of the HR project
+ * stay apart from each other: each one is a kind of presence or absence.
  *
  * @param  DoliDB $db          Database handler
  * @param  int    $userId      User ID
  * @param  int    $hrProjectId HR project ID
- * @param  int    $limit       Maximum number of tasks
- * @return array               List of tasks with their project
+ * @param  int    $limit       Maximum number of projects and HR tasks
+ * @return array               List of projects, with their task for the HR project only (task_id 0 otherwise)
  */
-function dolisirh_pwa_get_recent_tasks(DoliDB $db, int $userId, int $hrProjectId, int $limit = 6): array
+function dolisirh_pwa_get_recent_projects(DoliDB $db, int $userId, int $hrProjectId, int $limit = 6): array
 {
-	$sql  = 'SELECT pt.rowid, pt.ref, pt.label, p.rowid as project_id, p.ref as project_ref, p.title as project_title, MAX(et.rowid) as last_id';
+	$hrTaskId = 'CASE WHEN p.rowid = ' . $hrProjectId . ' THEN pt.rowid ELSE 0 END';
+
+	$sql  = 'SELECT ' . $hrTaskId . ' as task_id, MAX(CASE WHEN p.rowid = ' . $hrProjectId . " THEN pt.label ELSE '' END) as task_label,";
+	$sql .= ' p.rowid as project_id, p.ref as project_ref, p.title as project_title, MAX(et.rowid) as last_id';
 	$sql .= ' FROM ' . MAIN_DB_PREFIX . 'element_time as et';
 	$sql .= ' INNER JOIN ' . MAIN_DB_PREFIX . 'projet_task as pt ON pt.rowid = et.fk_element';
 	$sql .= ' INNER JOIN ' . MAIN_DB_PREFIX . 'projet as p ON p.rowid = pt.fk_projet';
 	$sql .= " WHERE et.elementtype = 'task'";
 	$sql .= ' AND et.fk_user = ' . $userId;
 	$sql .= ' AND p.entity IN (' . getEntity('project') . ')';
-	$sql .= ' AND p.fk_statut = 1';
-	$sql .= ' AND (pt.fk_statut IS NULL OR pt.fk_statut < 3)';
-	$sql .= ' GROUP BY pt.rowid, pt.ref, pt.label, p.rowid, p.ref, p.title';
+	$sql .= ' AND p.fk_statut = ' . Project::STATUS_VALIDATED;
+	$sql .= ' AND (p.rowid <> ' . $hrProjectId . ' OR pt.fk_statut IS NULL OR pt.fk_statut < ' . Task::STATUS_CLOSED . ')';
+	$sql .= ' GROUP BY ' . $hrTaskId . ', p.rowid, p.ref, p.title';
 	$sql .= ' ORDER BY last_id DESC';
 	$sql .= $db->plimit($limit);
 
-	$tasks = [];
-	$resql = $db->query($sql);
+	$projects = [];
+	$resql    = $db->query($sql);
 	if ($resql) {
 		while ($obj = $db->fetch_object($resql)) {
-			$tasks[] = [
-				'id'            => (int) $obj->rowid,
-				'ref'           => (string) $obj->ref,
-				'label'         => (string) $obj->label,
+			$projects[] = [
+				'task_id'       => (int) $obj->task_id,
+				'task_label'    => (string) $obj->task_label,
 				'project_id'    => (int) $obj->project_id,
 				'project_ref'   => (string) $obj->project_ref,
 				'project_title' => (string) $obj->project_title,
-				'project_url'   => DOL_URL_ROOT . '/projet/card.php?id=' . (int) $obj->project_id,
 				'is_hr'         => $hrProjectId > 0 && (int) $obj->project_id === $hrProjectId,
 			];
 		}
 		$db->free($resql);
 	}
 
-	return $tasks;
+	return $projects;
 }
 
 /**
@@ -689,6 +726,7 @@ function dolisirh_pwa_load_days_range(DoliDB $db, Translate $langs, int $userId,
 				'start_hm'      => $startTs > 0 ? dol_print_date($startTs, '%H:%M', $conf->tzuserinputkey) : '',
 				'end_hm'        => $startTs > 0 ? dol_print_date($startTs + $duration, '%H:%M', $conf->tzuserinputkey) : '',
 				'is_hr'         => $hrProjectId > 0 && $projectId === $hrProjectId,
+				'is_default'    => dolisirh_pwa_is_default_task((string) $obj->task_label),
 				'note'          => trim((string) $obj->note),
 				'date'          => $dayKey,
 				'dmy'           => $days[$dayKey]['dmy'],
@@ -876,23 +914,23 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 		$selectedDay['entries'] = $dayEntries;
 	}
 
-	// One-tap tasks: HR presence first, then the tasks the user spent time on lately
-	$quickTasks = [];
+	// One-tap choices: HR presence first, then the projects the user spent time on lately
+	$quickPicks     = [];
+	$presenceTaskId = 0;
 	if (!empty($presenceTasks) && $hrProjectData !== null) {
-		$quickTasks[] = [
-			'id'            => $presenceTasks[0]['id'],
-			'ref'           => $presenceTasks[0]['ref'],
-			'label'         => $presenceTasks[0]['label'],
+		$presenceTaskId = $presenceTasks[0]['id'];
+		$quickPicks[]   = [
+			'task_id'       => $presenceTaskId,
+			'task_label'    => $presenceTasks[0]['label'],
 			'project_id'    => $hrProjectData['id'],
 			'project_ref'   => $hrProjectData['ref'],
 			'project_title' => $hrProjectData['title'],
-			'project_url'   => $hrProjectData['url'],
 			'is_hr'         => true,
 		];
 	}
-	foreach (dolisirh_pwa_get_recent_tasks($db, (int) $user->id, $hrProjectId) as $recentTask) {
-		if (empty($quickTasks) || $recentTask['id'] !== $quickTasks[0]['id']) {
-			$quickTasks[] = $recentTask;
+	foreach (dolisirh_pwa_get_recent_projects($db, (int) $user->id, $hrProjectId) as $recentProject) {
+		if (!$recentProject['is_hr'] || $recentProject['task_id'] !== $presenceTaskId) {
+			$quickPicks[] = $recentProject;
 		}
 	}
 
@@ -942,7 +980,7 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 		'selected_date' => $selectedDateStr,
 		'selected_day'  => $selectedDay,
 		'running'       => dolisirh_pwa_get_running($db, $conf, $user),
-		'quick_tasks'   => $quickTasks,
+		'quick_picks'   => $quickPicks,
 		'week_days'     => $weekDays,
 		// Without working hours the expected time is 0: the page says so
 		'has_working_hours' => array_sum($schedule) > 0,
@@ -977,49 +1015,6 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 }
 
 /**
- * Fetch tasks for a given project ID.
- *
- * @param  DoliDB $db        Database handler
- * @param  int    $projectId Project ID
- * @return array             List of tasks with stats
- */
-function dolisirh_pwa_get_project_tasks(DoliDB $db, int $projectId): array
-{
-	if ($projectId <= 0) {
-		return [];
-	}
-
-	$tasks = [];
-	$sql   = 'SELECT pt.rowid, pt.ref, pt.label, pt.planned_workload, pt.duration_effective, pt.fk_statut';
-	$sql  .= ' FROM ' . MAIN_DB_PREFIX . 'projet_task as pt';
-	$sql  .= ' WHERE pt.fk_projet = ' . (int) $projectId;
-	$sql  .= ' AND (pt.fk_statut IS NULL OR pt.fk_statut < 3)';
-	$sql  .= ' ORDER BY pt.rang ASC, pt.ref ASC';
-
-	$resql = $db->query($sql);
-	if ($resql) {
-		while ($obj = $db->fetch_object($resql)) {
-			$tid        = (int) $obj->rowid;
-			$plannedSec = (int) $obj->planned_workload;
-			$spentSec   = (int) $obj->duration_effective;
-			$tasks[]    = [
-				'id'                 => $tid,
-				'ref'                => (string) $obj->ref,
-				'label'              => (string) $obj->label,
-				'planned_workload'   => $plannedSec,
-				'duration_effective' => $spentSec,
-				'planned_hm'         => $plannedSec > 0 ? dolisirh_pwa_format_hm($plannedSec) : '-',
-				'spent_hm'           => dolisirh_pwa_format_hm($spentSec),
-				'url'                => DOL_URL_ROOT . '/projet/tasks/time.php?id=' . $tid,
-			];
-		}
-		$db->free($resql);
-	}
-
-	return $tasks;
-}
-
-/**
  * Ensure the user is assigned as contributor on the project and task, as the browser extension does.
  *
  * @param  DoliDB $db        Database handler
@@ -1045,71 +1040,79 @@ function dolisirh_pwa_ensure_contributor(DoliDB $db, User $user, int $projectId,
 }
 
 /**
- * Create or return the default task SPJ_<ProjectTitle> for a project.
+ * Default task of a project, which takes all the time clocked on it: SPJ_<project title>, created when missing.
+ * A project renamed since keeps the one it has.
  *
- * @param  DoliDB $db        Database handler
- * @param  User   $user      Current user
- * @param  int    $projectId Project ID
- * @return array             Created or existing task data, or empty array on failure
+ * @param  DoliDB  $db      Database handler
+ * @param  User    $user    Current user
+ * @param  Project $project Project, loaded
+ * @return int              Task ID, 0 on failure
  */
-function dolisirh_pwa_create_default_task(DoliDB $db, User $user, int $projectId): array
+function dolisirh_pwa_get_default_task(DoliDB $db, User $user, Project $project): int
 {
-	if ($projectId <= 0) {
-		return [];
+	$expectedLabel = dol_substr(DOLISIRH_PWA_DEFAULT_TASK_PREFIX . trim((string) $project->title), 0, 255);
+
+	$db->begin();
+
+	// The project is locked: two users starting on it at once must not create the task twice
+	$resLock = $db->query('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'projet WHERE rowid = ' . (int) $project->id . ' FOR UPDATE');
+
+	$sql  = 'SELECT rowid, label, fk_statut FROM ' . MAIN_DB_PREFIX . 'projet_task';
+	$sql .= ' WHERE fk_projet = ' . (int) $project->id . " AND label LIKE 'SPJ%'";
+	$sql .= ' ORDER BY rowid ASC';
+
+	$resql = $resLock ? $db->query($sql) : false;
+	if (!$resql) {
+		$db->rollback();
+		return 0;
 	}
 
-	$project = new Project($db);
-	if ($project->fetch($projectId) <= 0) {
-		return [];
-	}
-
-	$expectedLabel = 'SPJ_' . trim((string) $project->title);
-	$existingTasks = dolisirh_pwa_get_project_tasks($db, $projectId);
-	foreach ($existingTasks as $t) {
-		if (dol_strtolower(trim($t['label'])) === dol_strtolower($expectedLabel)) {
-			dolisirh_pwa_ensure_contributor($db, $user, $projectId, (int) $t['id']);
-			return [
-				'created' => false,
-				'task'    => $t,
-				'tasks'   => $existingTasks,
-			];
+	// An open task before a closed one, then the exact label, then the oldest
+	$taskId   = 0;
+	$bestRank = 0;
+	while ($obj = $db->fetch_object($resql)) {
+		if (!dolisirh_pwa_is_default_task((string) $obj->label)) {
+			continue;
+		}
+		$isOpen  = (int) $obj->fk_statut < Task::STATUS_CLOSED;
+		$isExact = dol_strtolower(trim((string) $obj->label)) === dol_strtolower($expectedLabel);
+		$rank    = 1 + ($isExact ? 1 : 0) + ($isOpen ? 2 : 0);
+		if ($rank > $bestRank) {
+			$bestRank = $rank;
+			$taskId   = (int) $obj->rowid;
 		}
 	}
+	$db->free($resql);
 
-	$taskRefClass = getDolGlobalString('PROJECT_TASK_ADDON', 'mod_task_simple');
-	$defaultRef   = 'TK' . date('ym') . '-0001';
-	if (!empty($taskRefClass) && is_readable(DOL_DOCUMENT_ROOT . '/core/modules/project/task/' . $taskRefClass . '.php')) {
-		require_once DOL_DOCUMENT_ROOT . '/core/modules/project/task/' . $taskRefClass . '.php';
-		$modTask    = new $taskRefClass();
-		$defaultRef = $modTask->getNextValue(null, null);
+	if ($taskId > 0) {
+		$db->commit();
+		return $taskId;
 	}
 
 	$task             = new Task($db);
-	$task->fk_project = $projectId;
-	$task->ref        = $defaultRef;
+	$task->fk_project = (int) $project->id;
+	$task->ref        = 'TK' . date('ym') . '-0001';
 	$task->label      = $expectedLabel;
 	$task->date_c     = dol_now();
 	$task->date_start = dol_now();
-	$task->status     = 1;
+	$task->status     = Task::STATUS_VALIDATED;
 
-	$newTaskId = $task->create($user);
-	if ($newTaskId <= 0) {
-		return [];
+	$taskRefClass = getDolGlobalString('PROJECT_TASK_ADDON', 'mod_task_simple');
+	if (is_readable(DOL_DOCUMENT_ROOT . '/core/modules/project/task/' . $taskRefClass . '.php')) {
+		require_once DOL_DOCUMENT_ROOT . '/core/modules/project/task/' . $taskRefClass . '.php';
+		// The numbering mask may read the third party of the project
+		$project->fetch_thirdparty();
+		$modTask   = new $taskRefClass();
+		$task->ref = $modTask->getNextValue($project->thirdparty, $task);
 	}
 
-	dolisirh_pwa_ensure_contributor($db, $user, $projectId, (int) $newTaskId);
-	$updatedTasks = dolisirh_pwa_get_project_tasks($db, $projectId);
-	$createdTask  = null;
-	foreach ($updatedTasks as $t) {
-		if ((int) $t['id'] === (int) $newTaskId) {
-			$createdTask = $t;
-			break;
-		}
+	if ($task->create($user) <= 0) {
+		dol_syslog(__FUNCTION__ . ' ' . $task->errorsToString(), LOG_ERR);
+		$db->rollback();
+		return 0;
 	}
 
-	return [
-		'created' => true,
-		'task'    => $createdTask,
-		'tasks'   => $updatedTasks,
-	];
+	$db->commit();
+
+	return (int) $task->id;
 }
