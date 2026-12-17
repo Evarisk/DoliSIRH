@@ -35,7 +35,7 @@ class modDoliSIRH extends DolibarrModules
     /**
      * @var int[] Minimum version of Saturne required by module, same format as need_dolibarr_version: checked by init() and by the Saturne index page
      */
-    public $need_saturne_version = [23, 13, 0];
+    public $need_saturne_version = [23, 18, 0];
 
     /**
      * Constructor. Define names, constants, directories, boxes, permissions.
@@ -83,7 +83,7 @@ class modDoliSIRH extends DolibarrModules
         $this->editor_url  = 'https://evarisk.com';
 
         // Possible values for version are: 'development', 'experimental', 'dolibarr', 'dolibarr_deprecated' or a version string like 'x.y.z'.
-        $this->version = '23.3.0';
+        $this->version = '23.4.0';
 
         // Url to the file with your last numberversion of this module.
         //$this->url_last_version = 'http://www.example.com/versionmodule.txt';
