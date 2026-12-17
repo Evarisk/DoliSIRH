@@ -25,19 +25,9 @@ window.dolisirh.pwa = {
 	state: null,
 	labels: {},
 	mode: 'project',
+	// Project to clock on: the server puts the time on its default task. Only the HR project is clocked by task
 	selectedProject: null,
-	selectedTask: null,
-	projectTasks: [],
-	// Task picker: projects, then the tasks of the project tapped; late answers of a left step are dropped
-	picker: {
-		step: 'projects',
-		project: null,
-		tasks: [],
-		loading: false,
-		failed: false,
-		creating: false,
-		requestId: 0,
-	},
+	selectedHrTask: null,
 	msgTimer: null,
 	// A start or end time typed or set by the user is kept, otherwise it follows the clock
 	startTouched: false,
@@ -460,7 +450,7 @@ window.dolisirh.pwa.bindEvents = function() {
 };
 
 /**
- * Bind the Pointer tab: task and start time to start, end time, durations, comment and medias to stop.
+ * Bind the Pointer tab: project and start time to start, end time, durations, comment and medias to stop.
  *
  * @returns {void}
  */
@@ -753,8 +743,8 @@ window.dolisirh.pwa.renderRunning = function() {
 		return '<div class="ts-running__item' + (entry.is_hr ? ' is-hr' : '') + '">' +
 			'<span class="ts-clock__pulse"></span>' +
 			'<div class="ts-running__body">' +
-				'<span class="ts-running__task">' + pwa.esc(entry.task_label || entry.task_ref) + '</span>' +
-				'<span class="ts-running__meta">' + pwa.esc(pwa.taskContext(entry, entry.task_id) + ' · ' + pwa.label('since', since)) + '</span>' +
+				'<span class="ts-running__task">' + pwa.esc(pwa.entryTitle(entry)) + '</span>' +
+				'<span class="ts-running__meta">' + pwa.esc(pwa.entryContext(entry) + ' · ' + pwa.label('since', since)) + '</span>' +
 			'</div>' +
 			'<b class="ts-running__elapsed">' + pwa.esc(pwa.durationLabel(Math.max(0, pwa.elapsedMinutes(entry)))) + '</b>' +
 			'<div class="ts-running__actions">' +
@@ -783,7 +773,7 @@ window.dolisirh.pwa.openStop = function(entry) {
 
 	pwa.stopping = entry;
 	if (taskEl) {
-		taskEl.textContent = (entry.task_label || entry.task_ref) + ' · ' + pwa.taskContext(entry, entry.task_id);
+		taskEl.textContent = pwa.entryTitle(entry) + ' · ' + pwa.entryContext(entry);
 	}
 	if (startEl) {
 		startEl.textContent = entry.start_hm;
@@ -875,7 +865,7 @@ window.dolisirh.pwa.renderOverlap = function() {
 	var overlapping = (entry && entry.date === pwa.state.selected_date) ? pwa.findOverlap(pwa.hmToMin(entry.start_hm), pwa.hmToMin(endEl.value), Boolean(entry.is_hr)) : null;
 	el.hidden = !overlapping;
 	if (overlapping) {
-		el.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ' + pwa.esc(pwa.label('overlap', overlapping.start_hm + ' - ' + overlapping.end_hm + ' · ' + overlapping.task_label));
+		el.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ' + pwa.esc(pwa.label('overlap', overlapping.start_hm + ' - ' + overlapping.end_hm + ' · ' + pwa.entryTitle(overlapping)));
 	}
 };
 
@@ -912,7 +902,7 @@ window.dolisirh.pwa.fieldValue = function(id, keep) {
 };
 
 /**
- * Keep the form in the browser, so a closed app finds its task, the entry being stopped and the comment.
+ * Keep the form in the browser, so a closed app finds its project, the entry being stopped and the comment.
  * The running entries themselves are kept on the server.
  *
  * @returns {void}
@@ -922,15 +912,14 @@ window.dolisirh.pwa.saveDraft = function() {
 	if (!pwa.state || pwa.restoringDraft) {
 		return;
 	}
-	var project = pwa.selectedProject;
 	var draft = {
-		project: project ? { id: project.id, ref: project.ref, title: project.title, url: project.url || '' } : null,
-		task_id: pwa.selectedTask ? pwa.selectedTask.id : 0,
+		project_id: pwa.selectedProject ? pwa.selectedProject.id : 0,
+		hr_task_id: pwa.selectedHrTask ? pwa.selectedHrTask.id : 0,
 		stop_task_id: pwa.stopping ? pwa.stopping.task_id : 0,
 		end: pwa.fieldValue('pwa-proj-end', Boolean(pwa.stopping) && pwa.endTouched),
 		note: pwa.fieldValue('pwa-proj-note'),
 	};
-	var isEmpty = !draft.project && !draft.stop_task_id && !draft.note;
+	var isEmpty = !draft.project_id && !draft.stop_task_id && !draft.note;
 	pwa.storageSet(pwa.draftKey, isEmpty ? null : JSON.stringify(draft));
 };
 
@@ -949,7 +938,7 @@ window.dolisirh.pwa.readDraft = function() {
 };
 
 /**
- * Restore the form kept in the browser: task, comment, and the stop panel of an entry still running.
+ * Restore the form kept in the browser: project, comment, and the stop panel of an entry still running.
  *
  * @returns {void}
  */
@@ -977,9 +966,13 @@ window.dolisirh.pwa.restoreDraft = function() {
 	}
 	pwa.restoringDraft = false;
 
-	if (draft.project && draft.project.id) {
-		var project = (pwa.state.projects || []).find(function(p) { return p.id === draft.project.id; }) || pwa.fallbackProject(draft.project);
-		pwa.selectProject(project, draft.task_id);
+	// A project closed meanwhile is not selected again
+	var project = draft.hr_task_id ? null : pwa.findProject(draft.project_id);
+	var hrPick = draft.hr_task_id ? (pwa.state.quick_picks || []).find(function(pick) { return pick.is_hr && pick.task_id === draft.hr_task_id; }) : null;
+	if (project) {
+		pwa.selectProject(project);
+	} else if (hrPick) {
+		pwa.selectPick(hrPick);
 	}
 	if (pwa.stopping) {
 		pwa.syncStop();
@@ -987,23 +980,15 @@ window.dolisirh.pwa.restoreDraft = function() {
 };
 
 /**
- * Project object for a project that is not in the list of open projects (the HR project).
+ * Open project of the list, by its id.
  *
- * @param {Object} data Project id, ref, title and url
- * @returns {Object}
+ * @param {number} projectId Project ID
+ * @returns {Object|null}
  */
-window.dolisirh.pwa.fallbackProject = function(data) {
-	return {
-		id: data.id,
-		ref: data.ref || '',
-		title: data.title || '',
-		planned_workload: 0,
-		duration_effective: 0,
-		planned_hm: '-',
-		spent_hm: '-',
-		url: data.url || '',
-		photo: data.photo || '',
-	};
+window.dolisirh.pwa.findProject = function(projectId) {
+	var pwa = window.dolisirh.pwa;
+	var projects = (pwa.state && Array.isArray(pwa.state.projects)) ? pwa.state.projects : [];
+	return projects.find(function(p) { return p.id === projectId; }) || null;
 };
 
 /**
@@ -1041,68 +1026,82 @@ window.dolisirh.pwa.bindPhotoFallback = function(container) {
 };
 
 /**
- * Render the one-tap task buttons: HR presence and the latest tasks of the user.
+ * Render the one-tap buttons: HR presence and the latest projects of the user.
  *
  * @returns {void}
  */
-window.dolisirh.pwa.renderQuickTasks = function() {
+window.dolisirh.pwa.renderQuickPicks = function() {
 	var pwa = window.dolisirh.pwa;
 	var field = document.getElementById('pwa-quick-field');
-	var box = document.getElementById('pwa-quick-tasks');
+	var box = document.getElementById('pwa-quick-picks');
 	if (!field || !box || !pwa.state) {
 		return;
 	}
 
-	var tasks = Array.isArray(pwa.state.quick_tasks) ? pwa.state.quick_tasks : [];
-	field.hidden = tasks.length === 0;
-	box.innerHTML = tasks.map(function(t) {
-		var isActive = pwa.selectedTask && pwa.selectedTask.id === t.id;
-		return '<button type="button" class="ts-quick-task' + (isActive ? ' is-active' : '') + (t.is_hr ? ' is-hr' : '') + '" data-task-id="' + t.id + '" title="' + pwa.esc(t.project_ref + ' - ' + t.project_title + ' / ' + t.ref + ' - ' + t.label) + '">' +
-			'<span class="ts-quick-task__label">' + pwa.esc(t.label) + '</span>' +
-			'<span class="ts-quick-task__project">' + pwa.esc(pwa.taskContext(t, t.id)) + '</span>' +
+	var picks = Array.isArray(pwa.state.quick_picks) ? pwa.state.quick_picks : [];
+	var selectedProjectId = pwa.selectedProject ? pwa.selectedProject.id : 0;
+	var selectedTaskId = pwa.selectedHrTask ? pwa.selectedHrTask.id : 0;
+	field.hidden = picks.length === 0;
+	box.innerHTML = picks.map(function(pick, index) {
+		var isActive = pick.project_id === selectedProjectId && pick.task_id === selectedTaskId;
+		return '<button type="button" class="ts-quick-pick' + (isActive ? ' is-active' : '') + (pick.is_hr ? ' is-hr' : '') + '" data-index="' + index + '" title="' + pwa.esc(pwa.entryTitle(pick) + ' - ' + pwa.entryContext(pick)) + '">' +
+			'<span class="ts-quick-pick__label">' + pwa.esc(pwa.entryTitle(pick)) + '</span>' +
+			'<span class="ts-quick-pick__context">' + pwa.esc(pwa.entryContext(pick)) + '</span>' +
 		'</button>';
 	}).join('');
 
-	box.querySelectorAll('.ts-quick-task').forEach(function(btn) {
+	box.querySelectorAll('.ts-quick-pick').forEach(function(btn) {
 		btn.addEventListener('click', function() {
-			var taskId = parseInt(btn.getAttribute('data-task-id'), 10);
-			var task = tasks.find(function(t) { return t.id === taskId; });
-			if (!task) {
-				return;
-			}
-			var project = (pwa.state.projects || []).find(function(p) { return p.id === task.project_id; }) ||
-				pwa.fallbackProject({ id: task.project_id, ref: task.project_ref, title: task.project_title, url: task.project_url });
-			pwa.selectProject(project, task.id);
+			pwa.selectPick(picks[parseInt(btn.getAttribute('data-index'), 10)]);
 		});
 	});
 };
 
 /**
- * Whether the selected project is the HR project.
+ * Whether a task of the HR project (presence, absence) is selected, instead of a project.
  *
  * @returns {boolean}
  */
 window.dolisirh.pwa.isHrSelected = function() {
-	var pwa = window.dolisirh.pwa;
-	return Boolean(pwa.selectedProject && pwa.state && pwa.state.hr_project && pwa.state.hr_project.id === pwa.selectedProject.id);
+	return window.dolisirh.pwa.selectedHrTask !== null;
 };
 
 /**
- * What a task is about, shown under its label: its project, or for a task of the HR project its nature,
- * presence on the working time or absence out of it (leave, sick leave...).
+ * Whether an entry is named after its project: the default task of a project is never shown.
  *
- * @param {Object} task Task or entry: is_hr, project_title, project_ref
- * @param {number} taskId Task ID
+ * @param {Object} entry Entry or one-tap choice: is_hr, is_default, task_label
+ * @returns {boolean}
+ */
+window.dolisirh.pwa.isNamedAfterProject = function(entry) {
+	return !entry.is_hr && Boolean(entry.is_default || !entry.task_label);
+};
+
+/**
+ * Name of an entry: its project when the time is on the default task, its task otherwise (HR, time entered elsewhere).
+ *
+ * @param {Object} entry Entry or one-tap choice
  * @returns {string}
  */
-window.dolisirh.pwa.taskContext = function(task, taskId) {
+window.dolisirh.pwa.entryTitle = function(entry) {
+	return window.dolisirh.pwa.isNamedAfterProject(entry) ? (entry.project_title || entry.project_ref) : entry.task_label;
+};
+
+/**
+ * What an entry is about, shown under its name: the reference of the project it is named after, the project of
+ * its task, or for a task of the HR project its nature, presence on the working time or absence out of it
+ * (leave, sick leave...).
+ *
+ * @param {Object} entry Entry or one-tap choice
+ * @returns {string}
+ */
+window.dolisirh.pwa.entryContext = function(entry) {
 	var pwa = window.dolisirh.pwa;
-	if (!task.is_hr) {
-		return task.project_title || task.project_ref;
+	if (!entry.is_hr) {
+		return pwa.isNamedAfterProject(entry) ? entry.project_ref : (entry.project_title || entry.project_ref);
 	}
 
 	var absTasks = (pwa.state && pwa.state.hr_tasks && Array.isArray(pwa.state.hr_tasks.absence)) ? pwa.state.hr_tasks.absence : [];
-	var isAbsence = absTasks.some(function(absTask) { return Number(absTask.id) === Number(taskId); });
+	var isAbsence = absTasks.some(function(absTask) { return Number(absTask.id) === Number(entry.task_id); });
 	return pwa.label(isAbsence ? 'absence' : 'presence');
 };
 
@@ -1184,8 +1183,8 @@ window.dolisirh.pwa.renderAll = function() {
 	pwa.renderHrTopBars();
 	pwa.renderWeekBar();
 	pwa.renderHrTaskCards();
-	pwa.renderQuickTasks();
-	pwa.renderTaskPick();
+	pwa.renderQuickPicks();
+	pwa.renderProjectPick();
 	pwa.renderProjectHistory();
 	pwa.renderMonthlyCalendar();
 
@@ -1503,71 +1502,20 @@ window.dolisirh.pwa.renderHrTaskCards = function() {
 };
 
 /**
- * Tasks of a project, from the page.
- *
- * @param {number} projectId Project ID
- * @returns {Promise<Array|null>} Tasks, or null when the page could not be reached
- */
-window.dolisirh.pwa.fetchProjectTasks = function(projectId) {
-	var pwa = window.dolisirh.pwa;
-	var appEl = document.getElementById('dolisirh-pwa-app');
-	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
-	var url = baseUrl + '?action=pwa_get_tasks&project_id=' + encodeURIComponent(projectId) + '&token=' + encodeURIComponent(pwa.getToken());
-
-	return fetch(url, { credentials: 'same-origin' })
-		.then(function(r) { return r.json(); })
-		.then(function(res) {
-			return (res && res.success && Array.isArray(res.tasks)) ? res.tasks : [];
-		})
-		.catch(function() {
-			return null;
-		});
-};
-
-/**
- * Select a project and load its tasks: a recent task, a kept draft. Its only task, or the one asked, is selected.
+ * Select the project to clock on, or a task of the HR project.
  *
  * @param {Object} project Project object
- * @param {number} [taskIdToSelect] Task selected once the tasks are loaded
+ * @param {Object} [hrTask] Task of the HR project: id, label
  * @returns {void}
  */
-window.dolisirh.pwa.selectProject = function(project, taskIdToSelect) {
+window.dolisirh.pwa.selectProject = function(project, hrTask) {
 	var pwa = window.dolisirh.pwa;
 	pwa.selectedProject = project;
-	pwa.selectedTask = null;
-	pwa.projectTasks = [];
-	pwa.renderTaskPick();
-	pwa.renderQuickTasks();
-	pwa.updateClockButtons();
-
-	pwa.fetchProjectTasks(project.id).then(function(tasks) {
-		// Another project chosen meanwhile keeps its own tasks
-		if (!tasks || !pwa.selectedProject || pwa.selectedProject.id !== project.id) {
-			return;
-		}
-		pwa.projectTasks = tasks;
-		var wantedTask = taskIdToSelect ? tasks.find(function(t) { return t.id === taskIdToSelect; }) : null;
-		if (wantedTask) {
-			pwa.selectTask(wantedTask);
-		} else if (tasks.length === 1) {
-			pwa.selectTask(tasks[0]);
-		}
-	});
-};
-
-/**
- * Select a task of the selected project.
- *
- * @param {Object} task Task object
- * @returns {void}
- */
-window.dolisirh.pwa.selectTask = function(task) {
-	var pwa = window.dolisirh.pwa;
-	pwa.selectedTask = task;
-	pwa.renderTaskPick();
-	pwa.renderQuickTasks();
-	// On another day, presence and project tasks start from their own last entry: an untouched start follows the task
-	if (!pwa.startTouched && !pwa.restoringDraft) {
+	pwa.selectedHrTask = hrTask || null;
+	pwa.renderProjectPick();
+	pwa.renderQuickPicks();
+	// On another day, presence and projects start from their own last entry: an untouched start follows the choice
+	if (!pwa.startTouched) {
 		pwa.resetStart();
 	}
 	pwa.updateClockButtons();
@@ -1575,37 +1523,52 @@ window.dolisirh.pwa.selectTask = function(task) {
 };
 
 /**
- * Show the chosen task on the button opening the picker: its label, then its project (or presence / absence).
+ * Select a one-tap choice: a project, or a task of the HR project.
+ *
+ * @param {Object} pick One-tap choice
+ * @returns {void}
+ */
+window.dolisirh.pwa.selectPick = function(pick) {
+	var pwa = window.dolisirh.pwa;
+	var project = pwa.findProject(pick.project_id) || { id: pick.project_id, ref: pick.project_ref, title: pick.project_title };
+	pwa.selectProject(project, pick.is_hr ? { id: pick.task_id, label: pick.task_label } : null);
+};
+
+/**
+ * Show the choice on the button opening the picker: the project and its reference, or the HR task and its nature.
  *
  * @returns {void}
  */
-window.dolisirh.pwa.renderTaskPick = function() {
+window.dolisirh.pwa.renderProjectPick = function() {
 	var pwa = window.dolisirh.pwa;
-	var btn = document.getElementById('pwa-task-pick');
-	var labelEl = document.getElementById('pwa-task-pick-label');
-	var projectEl = document.getElementById('pwa-task-pick-project');
-	var photoEl = document.getElementById('pwa-task-pick-photo');
-	if (!btn || !labelEl || !projectEl || !photoEl) {
+	var btn = document.getElementById('pwa-project-pick');
+	var labelEl = document.getElementById('pwa-project-pick-label');
+	var contextEl = document.getElementById('pwa-project-pick-context');
+	var photoEl = document.getElementById('pwa-project-pick-photo');
+	if (!btn || !labelEl || !contextEl || !photoEl) {
 		return;
 	}
 
-	var task = pwa.selectedTask;
 	var project = pwa.selectedProject;
+	var hrTask = pwa.selectedHrTask;
+	var label = pwa.label('pickProject');
 	var context = '';
 	if (project) {
-		context = (task && pwa.isHrSelected()) ? pwa.taskContext({ is_hr: true }, task.id) : (project.title || project.ref);
+		var choice = { is_hr: Boolean(hrTask), task_id: hrTask ? hrTask.id : 0, task_label: hrTask ? hrTask.label : '', project_ref: project.ref, project_title: project.title };
+		label = pwa.entryTitle(choice);
+		context = pwa.entryContext(choice);
 	}
 	// Written again only when the photo changes: the image is not loaded at each render
-	var photoKey = (task && project) ? String(project.photo || project.id) : '';
+	var photoKey = project ? String(project.photo || project.id) : '';
 	if (photoEl.getAttribute('data-photo') !== photoKey) {
 		photoEl.setAttribute('data-photo', photoKey);
-		photoEl.innerHTML = photoKey ? pwa.projectPhotoHtml(project, 'ts-task-pick__photo-frame') : '';
+		photoEl.innerHTML = photoKey ? pwa.projectPhotoHtml(project, 'ts-project-pick__photo-frame') : '';
 	}
 	photoEl.hidden = photoKey === '';
-	btn.classList.toggle('is-empty', !task);
-	labelEl.textContent = task ? task.label : pwa.label('pickTask');
-	projectEl.textContent = context;
-	projectEl.hidden = context === '';
+	btn.classList.toggle('is-empty', !project);
+	labelEl.textContent = label;
+	contextEl.textContent = context;
+	contextEl.hidden = context === '';
 };
 
 /**
@@ -1632,14 +1595,14 @@ window.dolisirh.pwa.foldText = function(text) {
 };
 
 /**
- * Bind the task picker: its button on the Pointer tab, its head, its search and its rows.
+ * Bind the project picker: its button on the Pointer tab, its close button, its search and its rows.
  *
  * @returns {void}
  */
 window.dolisirh.pwa.bindPickerEvents = function() {
 	var pwa = window.dolisirh.pwa;
 	var dialog = document.getElementById('pwa-picker');
-	var pickBtn = document.getElementById('pwa-task-pick');
+	var pickBtn = document.getElementById('pwa-project-pick');
 	if (!dialog || !pickBtn) {
 		return;
 	}
@@ -1654,9 +1617,6 @@ window.dolisirh.pwa.bindPickerEvents = function() {
 	document.getElementById('pwa-picker-close').addEventListener('click', function() {
 		pwa.closePicker();
 	});
-	document.getElementById('pwa-picker-back').addEventListener('click', function() {
-		pwa.showPickerProjects();
-	});
 	search.addEventListener('input', function() {
 		pwa.renderPickerList();
 	});
@@ -1666,7 +1626,7 @@ window.dolisirh.pwa.bindPickerEvents = function() {
 			return;
 		}
 		e.preventDefault();
-		var rows = list.querySelectorAll('.ts-picker__row:not(.ts-picker__row--create)');
+		var rows = list.querySelectorAll('.ts-picker__row');
 		if (rows.length === 1) {
 			rows[0].click();
 		} else {
@@ -1678,9 +1638,6 @@ window.dolisirh.pwa.bindPickerEvents = function() {
 		e.preventDefault();
 		pwa.closePicker();
 	});
-	dialog.addEventListener('close', function() {
-		pwa.picker.requestId++;
-	});
 
 	// The rows are written again on each search: one listener on the list
 	list.addEventListener('click', function(e) {
@@ -1688,26 +1645,16 @@ window.dolisirh.pwa.bindPickerEvents = function() {
 		if (!row || !list.contains(row)) {
 			return;
 		}
-		if (row.hasAttribute('data-project-id')) {
-			var projectId = parseInt(row.getAttribute('data-project-id'), 10);
-			var project = (pwa.state.projects || []).find(function(p) { return p.id === projectId; });
-			if (project) {
-				pwa.showPickerTasks(project, true);
-			}
-		} else if (row.hasAttribute('data-task-id')) {
-			var taskId = parseInt(row.getAttribute('data-task-id'), 10);
-			var task = pwa.picker.tasks.find(function(t) { return t.id === taskId; });
-			if (task) {
-				pwa.pickTask(pwa.picker.project, pwa.picker.tasks, task);
-			}
-		} else if (row.classList.contains('ts-picker__row--create')) {
-			pwa.createDefaultProjectTask(pwa.picker.project);
+		var project = pwa.findProject(parseInt(row.getAttribute('data-project-id'), 10));
+		if (project) {
+			pwa.selectProject(project);
+			pwa.closePicker();
 		}
 	});
 };
 
 /**
- * Open the picker: on the tasks of the chosen project, a step away from the other projects, or on the projects.
+ * Open the picker on the open projects.
  * The search is not focused: on a phone the keyboard would cover half of the list.
  *
  * @returns {void}
@@ -1719,11 +1666,9 @@ window.dolisirh.pwa.openPicker = function() {
 		return;
 	}
 
-	if (pwa.selectedProject) {
-		pwa.showPickerTasks(pwa.selectedProject, false);
-	} else {
-		pwa.showPickerProjects();
-	}
+	var search = document.getElementById('pwa-picker-search');
+	search.value = '';
+	pwa.renderPickerList();
 	if (typeof dialog.showModal === 'function') {
 		dialog.showModal();
 	} else {
@@ -1732,7 +1677,7 @@ window.dolisirh.pwa.openPicker = function() {
 	document.getElementById('pwa-picker-list').scrollTop = 0;
 	// With a mouse and a keyboard, the search is ready to type in
 	if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-		document.getElementById('pwa-picker-search').focus();
+		search.focus();
 	}
 };
 
@@ -1742,9 +1687,7 @@ window.dolisirh.pwa.openPicker = function() {
  * @returns {void}
  */
 window.dolisirh.pwa.closePicker = function() {
-	var pwa = window.dolisirh.pwa;
 	var dialog = document.getElementById('pwa-picker');
-	pwa.picker.requestId++;
 	if (!dialog) {
 		return;
 	}
@@ -1758,90 +1701,7 @@ window.dolisirh.pwa.closePicker = function() {
 };
 
 /**
- * Write the head of the picker for its step, and empty the search.
- *
- * @param {string} title Title
- * @param {string} subtitle Line under the title, empty for none
- * @param {boolean} canGoBack Whether the back arrow to the projects shows
- * @param {string} placeholder Placeholder of the search
- * @returns {void}
- */
-window.dolisirh.pwa.setPickerHead = function(title, subtitle, canGoBack, placeholder) {
-	var subtitleEl = document.getElementById('pwa-picker-subtitle');
-	var search = document.getElementById('pwa-picker-search');
-	document.getElementById('pwa-picker-title').textContent = title;
-	subtitleEl.textContent = subtitle;
-	subtitleEl.hidden = subtitle === '';
-	document.getElementById('pwa-picker-back').hidden = !canGoBack;
-	search.value = '';
-	search.placeholder = placeholder;
-	document.getElementById('pwa-picker-list').scrollTop = 0;
-};
-
-/**
- * Picker step one: the open projects.
- *
- * @returns {void}
- */
-window.dolisirh.pwa.showPickerProjects = function() {
-	var pwa = window.dolisirh.pwa;
-	pwa.picker.requestId++;
-	pwa.picker.step = 'projects';
-	pwa.picker.project = null;
-	pwa.picker.tasks = [];
-	pwa.picker.loading = false;
-	pwa.picker.failed = false;
-	pwa.setPickerHead(pwa.label('pickProject'), '', false, pwa.label('searchProject'));
-	pwa.renderPickerList();
-};
-
-/**
- * Picker step two: the tasks of a project. Tapped in the projects, a project with a single task gives it at once.
- *
- * @param {Object} project Project object
- * @param {boolean} pickSingle Whether a single task is taken without showing the list
- * @returns {void}
- */
-window.dolisirh.pwa.showPickerTasks = function(project, pickSingle) {
-	var pwa = window.dolisirh.pwa;
-	var requestId = ++pwa.picker.requestId;
-	pwa.picker.step = 'tasks';
-	pwa.picker.project = project;
-	pwa.picker.tasks = [];
-	pwa.picker.loading = true;
-	pwa.picker.failed = false;
-	pwa.setPickerHead(pwa.label('pickTask'), project.title || project.ref, true, pwa.label('searchTask'));
-	pwa.renderPickerList();
-
-	pwa.fetchProjectTasks(project.id).then(function(tasks) {
-		if (requestId !== pwa.picker.requestId) {
-			return;
-		}
-		pwa.picker.loading = false;
-		pwa.picker.failed = tasks === null;
-		pwa.picker.tasks = tasks || [];
-		if (pickSingle && pwa.picker.tasks.length === 1) {
-			pwa.pickTask(project, pwa.picker.tasks, pwa.picker.tasks[0]);
-			return;
-		}
-		pwa.renderPickerList();
-	});
-};
-
-/**
- * Whether a project already has its default task SPJ_<project title>, which the picker offers to create.
- *
- * @param {Object} project Project object
- * @param {Array} tasks Tasks of the project
- * @returns {boolean}
- */
-window.dolisirh.pwa.hasDefaultTask = function(project, tasks) {
-	var expected = ('SPJ_' + String(project.title || '').trim()).toLowerCase();
-	return tasks.some(function(t) { return String(t.label || '').trim().toLowerCase() === expected; });
-};
-
-/**
- * Write the rows of the picker for its step and its search.
+ * Write the projects matching the search in the picker.
  *
  * @returns {void}
  */
@@ -1854,130 +1714,24 @@ window.dolisirh.pwa.renderPickerList = function() {
 	}
 
 	var words = pwa.foldText(search ? search.value : '').split(/\s+/).filter(Boolean);
-	var emptyRow = function(text) {
-		return '<li class="ts-picker__empty">' + pwa.esc(text) + '</li>';
-	};
-	var html = '';
-
-	if (pwa.picker.step === 'projects') {
-		var projects = Array.isArray(pwa.state.projects) ? pwa.state.projects : [];
-		var shownProjects = projects.filter(function(p) { return pwa.matchesSearch(p.title + ' ' + p.ref, words); });
-		html = shownProjects.map(function(p) {
-			var isActive = Boolean(pwa.selectedProject && pwa.selectedProject.id === p.id);
-			return '<li><button type="button" class="ts-picker__row' + (isActive ? ' is-active' : '') + '" data-project-id="' + p.id + '">' +
-				pwa.projectPhotoHtml(p, 'ts-picker__photo') +
-				'<span class="ts-picker__text">' +
-					'<span class="ts-picker__label">' + pwa.esc(p.title || p.ref) + '</span>' +
-					'<span class="ts-picker__meta">' + pwa.esc(p.ref) + '</span>' +
-				'</span>' +
-				'<i class="fas fa-chevron-right" aria-hidden="true"></i>' +
-			'</button></li>';
-		}).join('') || emptyRow(pwa.label('noProject'));
-		list.innerHTML = html;
-		return;
-	}
-
-	if (pwa.picker.loading) {
-		list.innerHTML = emptyRow(pwa.label('loading'));
-		return;
-	}
-	if (pwa.picker.failed) {
-		list.innerHTML = emptyRow(pwa.label('networkError'));
-		return;
-	}
-
-	var project = pwa.picker.project;
-	var shownTasks = pwa.picker.tasks.filter(function(t) { return pwa.matchesSearch(t.label + ' ' + t.ref, words); });
-	html = shownTasks.map(function(t) {
-		var isActive = Boolean(pwa.selectedTask && pwa.selectedTask.id === t.id);
-		var isOver = t.planned_workload > 0 && t.duration_effective > t.planned_workload;
-		var meta = '<span' + (isOver ? ' class="is-over"' : '') + '>' + pwa.esc(pwa.label('spent', t.spent_hm)) + '</span>';
-		if (t.planned_workload > 0) {
-			meta += ' · ' + pwa.esc(pwa.label('planned', t.planned_hm));
-		}
-		return '<li><button type="button" class="ts-picker__row' + (isActive ? ' is-active' : '') + '" data-task-id="' + t.id + '">' +
+	var projects = Array.isArray(pwa.state.projects) ? pwa.state.projects : [];
+	list.innerHTML = projects.filter(function(p) {
+		return pwa.matchesSearch(p.title + ' ' + p.ref, words);
+	}).map(function(p) {
+		var isActive = Boolean(pwa.selectedProject && pwa.selectedProject.id === p.id);
+		return '<li><button type="button" class="ts-picker__row' + (isActive ? ' is-active' : '') + '" data-project-id="' + p.id + '">' +
+			pwa.projectPhotoHtml(p, 'ts-picker__photo') +
 			'<span class="ts-picker__text">' +
-				'<span class="ts-picker__label">' + pwa.esc(t.label) + '</span>' +
-				'<span class="ts-picker__meta">' + meta + '</span>' +
+				'<span class="ts-picker__label">' + pwa.esc(p.title || p.ref) + '</span>' +
+				'<span class="ts-picker__meta">' + pwa.esc(p.ref) + '</span>' +
 			'</span>' +
 			(isActive ? '<i class="fas fa-check" aria-hidden="true"></i>' : '') +
 		'</button></li>';
-	}).join('') || emptyRow(pwa.label('noTask'));
-
-	// The default task SPJ_<project title>, which a project without tasks needs; not on the HR project
-	var isHrProject = Boolean(pwa.state.hr_project && pwa.state.hr_project.id === project.id);
-	if (!isHrProject && !pwa.hasDefaultTask(project, pwa.picker.tasks)) {
-		html += '<li><button type="button" class="ts-picker__row ts-picker__row--create"' + (pwa.picker.creating ? ' disabled' : '') + '>' +
-			'<i class="fas fa-plus" aria-hidden="true"></i>' +
-			'<span class="ts-picker__text"><span class="ts-picker__label">' + pwa.esc(pwa.label('createTask', 'SPJ_' + String(project.title || '').trim())) + '</span></span>' +
-		'</button></li>';
-	}
-	list.innerHTML = html;
+	}).join('') || '<li class="ts-picker__empty">' + pwa.esc(pwa.label('noProject')) + '</li>';
 };
 
 /**
- * Take a task from the picker: its project and its tasks become the selection, then the picker closes.
- *
- * @param {Object} project Project of the task
- * @param {Array} tasks Tasks of the project
- * @param {Object} task Task taken
- * @returns {void}
- */
-window.dolisirh.pwa.pickTask = function(project, tasks, task) {
-	var pwa = window.dolisirh.pwa;
-	pwa.selectedProject = project;
-	pwa.projectTasks = tasks;
-	pwa.selectTask(task);
-	pwa.closePicker();
-};
-
-/**
- * Create (or find) the default SPJ_<project title> task of a project, then take it.
- *
- * @param {Object} project Project object
- * @returns {void}
- */
-window.dolisirh.pwa.createDefaultProjectTask = function(project) {
-	var pwa = window.dolisirh.pwa;
-	if (!project || pwa.picker.creating) {
-		return;
-	}
-	pwa.picker.creating = true;
-	pwa.renderPickerList();
-
-	var appEl = document.getElementById('dolisirh-pwa-app');
-	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
-	var url = baseUrl + '?action=pwa_create_default_task&project_id=' + encodeURIComponent(project.id) + '&token=' + encodeURIComponent(pwa.getToken());
-
-	fetch(url, { method: 'POST', credentials: 'same-origin' })
-		.then(function(r) { return r.json(); })
-		.then(function(res) {
-			if (res && res.success && res.task) {
-				pwa.pickTask(project, res.tasks || [res.task], res.task);
-				if (res.created) {
-					pwa.showMsg(pwa.label('taskCreated', res.task.label), 'ok');
-				}
-			} else {
-				// The message shows on the page, under the picker
-				pwa.closePicker();
-				pwa.showMsg((res && res.error) ? res.error : pwa.label('error'), 'err');
-			}
-		})
-		.catch(function() {
-			pwa.closePicker();
-			pwa.showMsg(pwa.label('networkError'), 'err');
-		})
-		.finally(function() {
-			pwa.picker.creating = false;
-			var dialog = document.getElementById('pwa-picker');
-			if (dialog && dialog.open) {
-				pwa.renderPickerList();
-			}
-		});
-};
-
-/**
- * Enable the Pointer button once a task and a start time are chosen, the Validate button once the entry
+ * Enable the Pointer button once a project and a start time are chosen, the Validate button once the entry
  * being stopped has a duration.
  *
  * @returns {void}
@@ -1988,10 +1742,9 @@ window.dolisirh.pwa.updateClockButtons = function() {
 	var saveBtn = document.getElementById('pwa-btn-save-proj');
 	var labelEl = document.getElementById('pwa-btn-save-proj-label');
 
-	var hasTask = Boolean(pwa.selectedTask && pwa.selectedTask.id);
 	var hasRunning = Boolean(pwa.state && Array.isArray(pwa.state.running) && pwa.state.running.length);
 	if (startBtn) {
-		startBtn.disabled = pwa.saving || !hasTask || hasRunning || pwa.hmToMin(pwa.fieldValue('pwa-proj-start')) < 0 || pwa.fieldValue('pwa-proj-date') === '';
+		startBtn.disabled = pwa.saving || !pwa.selectedProject || hasRunning || pwa.hmToMin(pwa.fieldValue('pwa-proj-start')) < 0 || pwa.fieldValue('pwa-proj-date') === '';
 	}
 
 	var minutes = pwa.clockMinutes();
@@ -2028,13 +1781,13 @@ window.dolisirh.pwa.postJson = function(action, payload) {
 };
 
 /**
- * Start a time entry on the selected task: kept on the server until it is stopped.
+ * Start a time entry on the selected project: kept on the server until it is stopped.
  *
  * @returns {void}
  */
 window.dolisirh.pwa.startClock = function() {
 	var pwa = window.dolisirh.pwa;
-	if (!pwa.selectedTask || pwa.saving || !pwa.state) {
+	if (!pwa.selectedProject || pwa.saving || !pwa.state) {
 		return;
 	}
 
@@ -2044,7 +1797,8 @@ window.dolisirh.pwa.startClock = function() {
 	pwa.updateClockButtons();
 
 	pwa.postJson('pwa_start_clock', {
-		task_id: pwa.selectedTask.id,
+		project_id: pwa.selectedProject.id,
+		task_id: pwa.selectedHrTask ? pwa.selectedHrTask.id : 0,
 		date: pwa.fieldValue('pwa-proj-date') || pwa.state.selected_date,
 		start_hm: startHm,
 		cal_month: pwa.state.cal_month ? pwa.state.cal_month.ym : '',
@@ -2218,20 +1972,6 @@ window.dolisirh.pwa.stopClock = function() {
 					wrapper.innerHTML = res.media_block_html;
 				}
 			}
-			if (Array.isArray(res.project_tasks)) {
-				pwa.projectTasks = res.project_tasks;
-				var updatedTask = pwa.projectTasks.find(function(t) { return pwa.selectedTask && t.id === pwa.selectedTask.id; });
-				if (updatedTask) {
-					pwa.selectedTask = updatedTask;
-				}
-			}
-			if (pwa.selectedProject && pwa.state && Array.isArray(pwa.state.projects)) {
-				var updatedProj = pwa.state.projects.find(function(p) { return p.id === pwa.selectedProject.id; });
-				if (updatedProj) {
-					pwa.selectedProject = updatedProj;
-				}
-			}
-			pwa.renderTaskPick();
 		} else if (res && res.state) {
 			// The entry was stopped or given up elsewhere: the panel closes on the fresh state
 			pwa.state = res.state;
@@ -2299,16 +2039,12 @@ window.dolisirh.pwa.deleteTimeSpent = function(timeSpentId) {
 			timespent_id: timeSpentId,
 			selected_date: pwa.state ? pwa.state.selected_date : '',
 			cal_month: (pwa.state && pwa.state.cal_month) ? pwa.state.cal_month.ym : '',
-			project_id: pwa.selectedProject ? pwa.selectedProject.id : 0,
 		}),
 	})
 		.then(function(r) { return r.json(); })
 		.then(function(res) {
 			if (res && res.success && res.state) {
 				pwa.state = res.state;
-				if (Array.isArray(res.project_tasks) && res.project_tasks.length > 0) {
-					pwa.projectTasks = res.project_tasks;
-				}
 				pwa.renderAll();
 				pwa.showMsg(pwa.label('deleted'), 'ok');
 			} else {
@@ -2346,6 +2082,9 @@ window.dolisirh.pwa.renderProjectHistory = function() {
 	}
 
 	html += '<ol class="ts-timeline">' + entries.map(function(entry) {
+		var isProject = pwa.isNamedAfterProject(entry);
+		var entryUrl = isProject ? entry.project_url : entry.task_url;
+		var entryRef = isProject ? entry.project_ref : entry.task_ref;
 		var medias = Array.isArray(entry.medias) ? entry.medias : [];
 		var time = '<span class="ts-timeline__range is-duration-only">&mdash;</span>';
 		if (entry.start_hm) {
@@ -2365,10 +2104,10 @@ window.dolisirh.pwa.renderProjectHistory = function() {
 			time +
 			'<div class="ts-timeline__body">' +
 				'<div class="ts-timeline__head">' +
-					'<a href="' + pwa.esc(entry.task_url) + '" target="_blank" class="ts-timeline__task" title="' + pwa.esc(entry.task_ref + ' - ' + entry.task_label) + '">' + pwa.esc(entry.task_label || entry.task_ref) + '</a>' +
+					'<a href="' + pwa.esc(entryUrl) + '" target="_blank" class="ts-timeline__task" title="' + pwa.esc(entryRef + ' - ' + pwa.entryTitle(entry)) + '">' + pwa.esc(pwa.entryTitle(entry)) + '</a>' +
 					'<span class="ts-timeline__dur">' + pwa.esc(pwa.durationLabel((Number(entry.duration) || 0) / 60)) + '</span>' +
 				'</div>' +
-				'<div class="ts-timeline__project">' + pwa.esc(entry.project_ref + ' - ' + entry.project_title) + '</div>' +
+				'<div class="ts-timeline__project">' + pwa.esc(isProject ? entry.project_ref : entry.project_ref + ' - ' + entry.project_title) + '</div>' +
 				(entry.note ? '<div class="ts-timeline__note">' + pwa.esc(entry.note) + '</div>' : '') +
 				(mediasHtml ? '<div class="ts-timeline__medias">' + mediasHtml + '</div>' : '') +
 			'</div>' +
