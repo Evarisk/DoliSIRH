@@ -14,7 +14,7 @@
 - Version : 23.4.0
 - PHP : 7.4.33
 - Compatibilité : Dolibarr 23.0.0 - 24.0.0
-- Saturne Framework : 23.17.0
+- Saturne Framework : 23.18.0
 
 ## Liens
 
