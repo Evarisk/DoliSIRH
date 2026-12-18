@@ -75,14 +75,13 @@ if (empty($reshook)) {
  * View
  */
 
-$title       = $langs->trans('TimeSpending');
-$manifestUrl = dol_buildpath('/dolisirh/manifest.json.php', 1);
-$head        = '<link rel="manifest" href="' . dol_escape_htmltag($manifestUrl) . '">';
+// The manifest link comes from hookSetManifest, printed before the page head: a second one here was never read
+$title = $langs->trans('TimeSpending');
 
 $conf->dol_hide_topmenu  = 1;
 $conf->dol_hide_leftmenu = 1;
 
-saturne_header(0, $head, $title, '', '', 0, 0, [], [], '', 'template-pwa dolisirh-pwa-body');
+saturne_header(0, '', $title, '', '', 0, 0, [], [], '', 'template-pwa dolisirh-pwa-body');
 
 dolisirh_pwa_purge_temp_dirs($conf, $uploadToken);
 

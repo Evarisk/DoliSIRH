@@ -1388,8 +1388,12 @@ class ActionsDoliSIRH
 	 */
 	public function hookSetManifest(array $parameters): int
 	{
+		global $conf;
+
 		if (strpos($_SERVER['PHP_SELF'], 'dolisirh') !== false) {
-			$this->resprints = dol_buildpath('/dolisirh/manifest.json.php', 1);
+			// Entity: the manifest is read without session, it would give the name of the first company.
+			// Version: the manifest is cached 3 hours, a change of the file would not reach the install dialog
+			$this->resprints = dol_buildpath('/dolisirh/manifest.json.php', 1) . '?entity=' . ((int) $conf->entity) . '&v=' . filemtime(dirname(__DIR__) . '/manifest.json.php');
 			return 1;
 		}
 
