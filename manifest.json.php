@@ -58,6 +58,12 @@ if (!defined('NOBROWSERNOTIF')) {
 	define('NOBROWSERNOTIF', '1');
 }
 
+// The manifest is read without session: the entity given by the App page picks the name of its company
+$entity = (!empty($_GET['entity']) ? (int) $_GET['entity'] : 0);
+if ($entity > 0 && !defined('DOLENTITY')) {
+	define('DOLENTITY', $entity);
+}
+
 // Load Dolibarr environment
 if (file_exists('../main.inc.php')) {
 	require_once __DIR__ . '/../main.inc.php';
@@ -107,19 +113,6 @@ $manifest->display_override = ['window-controls-overlay'];
 $manifest->scope            = dol_buildpath('/dolisirh/view/frontend/', 1);
 $manifest->theme_color      = '#263c5c';
 $manifest->description      = 'DoliSIRH Time Tracking PWA';
-
-$img                     = new stdClass();
-$img->src                = dol_buildpath('/dolisirh/img/dolisirh_color_512.png', 1);
-$img->type               = 'image/png';
-$img->sizes              = '512x512';
-$img->form_factor        = 'narrow';
-$manifest->screenshots[] = $img;
-
-$img                     = new stdClass();
-$img->src                = dol_buildpath('/dolisirh/img/dolisirh_color_512.png', 1);
-$img->type               = 'image/png';
-$img->sizes              = '512x512';
-$img->form_factor        = 'wide';
-$manifest->screenshots[] = $img;
+// No screenshots: Chrome shows them full size in the install dialog, a logo there looks broken. Only real captures of the App belong here
 
 print json_encode($manifest);
