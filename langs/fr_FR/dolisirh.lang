@@ -248,6 +248,17 @@ TimeSheetsNotLockableSkipped                  = %s navette(s) ignorée(s) : pas 
 TimeSheetLockFailed                           = Navette %s non verrouillée : %s
 TimeSheetNoResponsible                        = %s n'a pas de responsable sur sa fiche utilisateur : la navette ne sera signée que par le salarié. Ajoutez le responsable dans l'onglet Participants pour qu'il la signe aussi.
 
+# Right - Droit
+ReadMyTimeSheets           = Consulter mes navettes
+ReadSubordinatesTimeSheets = Consulter les navettes des utilisateurs dont je suis responsable hiérarchique
+ReadAllTimeSheets          = Consulter toutes les navettes
+CreateReadableTimeSheets   = Créer/Modifier les navettes (parmi celles que je peux consulter)
+DeleteReadableTimeSheets   = Supprimer les navettes (parmi celles que je peux consulter)
+
+# User group - Groupe d'utilisateurs
+DoliSIRHUserGroupEmployees     = Salariés - Pointage du temps
+DoliSIRHUserGroupEmployeesNote = Groupe créé par DoliSIRH : pointer son temps sur les projets, depuis l'application mobile ou l'ordinateur, et consulter ses propres navettes. Ajoutez-y vos salariés ; les droits du groupe restent modifiables.
+
 # Data - Donnée
 TimeSheet                          = Navette
 Timesheet                          = Navette
@@ -394,6 +405,7 @@ MediaLibrary        = Bibliothèque de médias
 #
 
 # Data - Donnée
+PwaTimeTitle                = Temps présence/absence
 PwaClockTab                 = Pointer
 PwaQuickProjects            = Projets récents
 PwaClockStart               = Début

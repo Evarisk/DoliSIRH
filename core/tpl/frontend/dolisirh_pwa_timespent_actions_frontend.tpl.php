@@ -124,7 +124,7 @@ if ($action == 'pwa_get_state') {
 // Without a project chosen, the time goes to the "Divers" project.
 if ($action == 'pwa_start_clock') {
 	top_httphead('application/json');
-	if (!$user->hasRight('projet', 'lire') && !$user->hasRight('dolisirh', 'lire')) {
+	if (!$user->hasRight('projet', 'lire') && !$user->hasRight('dolisirh', 'read')) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('NotEnoughPermissions')]);
 		exit;
 	}
@@ -209,7 +209,7 @@ if ($action == 'pwa_cancel_clock') {
 
 if ($action == 'pwa_add_timespent') {
 	top_httphead('application/json');
-	if (!$user->hasRight('projet', 'lire') && !$user->hasRight('dolisirh', 'lire')) {
+	if (!$user->hasRight('projet', 'lire') && !$user->hasRight('dolisirh', 'read')) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('NotEnoughPermissions')]);
 		exit;
 	}

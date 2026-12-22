@@ -332,6 +332,8 @@ class modDoliSIRH extends DolibarrModules
         ];
 
         // Permissions provided by this module.
+        // The ids follow $r and are kept by the users and the groups: a new right goes last, and the ids 02 (lire) and
+        // 05 (timesheet/creer), former duplicates of 01 and 04, stay unused
         $this->rights = [];
         $r = 0;
 
@@ -339,30 +341,21 @@ class modDoliSIRH extends DolibarrModules
         $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1); // Permission id (must not be already used).
         $this->rights[$r][1] = $langs->trans('LireModule', 'DoliSIRH');   // Permission label.
         $this->rights[$r][4] = 'read';                                                // In php code, permission will be checked by test if ($user->rights->dolisirh->level1->level2).
-        $r++;
-        $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
-        $this->rights[$r][1] = $langs->trans('ReadModule', 'DoliSIRH');
-        $this->rights[$r][4] = 'lire';
-        $r++;
+        $r += 2;
 
         /* TIMESHEET PERMISSIONS */
         $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
-        $this->rights[$r][1] = $langs->transnoentities('ReadObjects',$langs->transnoentities('Timesheets'));
+        $this->rights[$r][1] = $langs->transnoentities('ReadMyTimeSheets');
         $this->rights[$r][4] = 'timesheet';
         $this->rights[$r][5] = 'read';
         $r++;
         $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
-        $this->rights[$r][1] = $langs->transnoentities('CreateObjects', $langs->transnoentities('Timesheets'));
+        $this->rights[$r][1] = $langs->transnoentities('CreateReadableTimeSheets');
         $this->rights[$r][4] = 'timesheet';
         $this->rights[$r][5] = 'write';
-        $r++;
+        $r += 2;
         $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
-        $this->rights[$r][1] = $langs->transnoentities('CreateObjects', $langs->transnoentities('Timesheets'));
-        $this->rights[$r][4] = 'timesheet';
-        $this->rights[$r][5] = 'creer';
-        $r++;
-        $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
-        $this->rights[$r][1] = $langs->transnoentities('DeleteObjects', $langs->transnoentities('Timesheets'));
+        $this->rights[$r][1] = $langs->transnoentities('DeleteReadableTimeSheets');
         $this->rights[$r][4] = 'timesheet';
         $this->rights[$r][5] = 'delete';
         $r++;
@@ -408,6 +401,18 @@ class modDoliSIRH extends DolibarrModules
         $this->rights[$r][1] = $langs->transnoentities('CreateEveryoneWorkingHours');
         $this->rights[$r][4] = 'workinghours';
         $this->rights[$r][5] = 'everyone';
+        $r++;
+
+        // They widen timesheet/read, that the core grants along with them
+        $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
+        $this->rights[$r][1] = $langs->transnoentities('ReadSubordinatesTimeSheets');
+        $this->rights[$r][4] = 'timesheet';
+        $this->rights[$r][5] = 'read_subordinates';
+        $r++;
+        $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
+        $this->rights[$r][1] = $langs->transnoentities('ReadAllTimeSheets');
+        $this->rights[$r][4] = 'timesheet';
+        $this->rights[$r][5] = 'read_all';
 
         // Main menu entries to add.
         $this->menu = [];
@@ -425,8 +430,8 @@ class modDoliSIRH extends DolibarrModules
             'url'      => '/dolisirh/dolisirhindex.php',
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
-            'enabled'  => '$conf->dolisirh->enabled && $user->rights->dolisirh->lire',
-            'perms'    => '$user->rights->dolisirh->lire',
+            'enabled'  => '$conf->dolisirh->enabled && $user->rights->dolisirh->read',
+            'perms'    => '$user->rights->dolisirh->read',
             'target'   => '',
             'user'     => 0,
         ];
@@ -442,7 +447,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->projet->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
             'target'   => '_blank',
             'user'     => 0,
         ];
@@ -506,7 +511,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->categorie->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->dolisirh->timesheet->read && $user->rights->categorie->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->dolisirh->timesheet->read && $user->rights->categorie->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -537,7 +542,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->categorie->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->dolisirh->certificate->read && $user->rights->categorie->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->dolisirh->certificate->read && $user->rights->categorie->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -553,7 +558,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->projet->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -585,7 +590,7 @@ class modDoliSIRH extends DolibarrModules
 //            'langs'    => 'dolisirh@dolisirh',
 //            'position' => 1000 + $r,
 //            'enabled'  => '$conf->dolisirh->enabled && $conf->projet->enabled',
-//            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+//            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
 //            'target'   => '',
 //            'user'     => 0,
 //        ];
@@ -600,7 +605,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->projet->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -616,7 +621,7 @@ class modDoliSIRH extends DolibarrModules
 //            'langs'    => 'dolisirh@dolisirh',
 //            'position' => 1000 + $r,
 //            'enabled'  => '$conf->dolisirh->enabled && $conf->salaries->enabled',
-//            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+//            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
 //            'target'   => '',
 //            'user'     => 0,
 //        ];
@@ -631,7 +636,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->salaries->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->projet->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->projet->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -647,7 +652,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->facture->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->facture->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->facture->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -662,7 +667,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->categorie->enabled && $conf->facture->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->categorie->lire && $user->rights->facture->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->categorie->lire && $user->rights->facture->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -677,7 +682,7 @@ class modDoliSIRH extends DolibarrModules
             'langs'    => 'dolisirh@dolisirh',
             'position' => 1000 + $r,
             'enabled'  => '$conf->dolisirh->enabled && $conf->categorie->enabled && $conf->facture->enabled',
-            'perms'    => '$user->rights->dolisirh->lire && $user->rights->categorie->lire && $user->rights->facture->lire',
+            'perms'    => '$user->rights->dolisirh->read && $user->rights->categorie->lire && $user->rights->facture->lire',
             'target'   => '',
             'user'     => 0,
         ];
@@ -697,7 +702,7 @@ class modDoliSIRH extends DolibarrModules
                 'langs'    => 'dolisirh@dolisirh',
                 'position' => 1000 + $r,
                 'enabled'  => 'isModEnabled("dolisirh")',
-                'perms'    => '$user->rights->dolisirh->lire',
+                'perms'    => '$user->rights->dolisirh->read',
                 'target'   => '',
                 'user'     => 0,
             ];
@@ -892,7 +897,102 @@ class modDoliSIRH extends DolibarrModules
             saturne_recover_prov_directories($this->name);
         }
 
+        if ($result > 0) {
+            $this->migrateRights();
+        }
+
+        // Group to put the employees in, once _init() stored the rights of the module: created if missing, then left to the
+        // users of the instance. A failure does not refuse the activation, the group only saves some setup
+        if ($result > 0 && function_exists('saturne_create_default_user_groups')) {
+            if (saturne_create_default_user_groups($this, $this->getDefaultUserGroups()) < 0) {
+                dol_syslog(__METHOD__ . ' default user groups not created: ' . $this->error, LOG_ERR);
+            }
+        }
+
         return $result;
+    }
+
+    /**
+     * Default user groups of DoliSIRH and their rights, created on activation by saturne_create_default_user_groups()
+     *
+     * Employees: clock their time from the mobile app or the time spent pages, and read their own timesheets. The rights
+     * of the core are given by id, those of DoliSIRH by name.
+     *
+     * @return array Groups as saturne_create_default_user_groups() expects them
+     */
+    public function getDefaultUserGroups(): array
+    {
+        return [
+            [
+                'const'  => 'DOLISIRH_USERGROUP_EMPLOYEES',
+                'label'  => 'DoliSIRHUserGroupEmployees',
+                'note'   => 'DoliSIRHUserGroupEmployeesNote',
+                'rights' => [
+                    // Projects the user is a contact of, and public ones: read, enter the time spent
+                    41, 145,
+                    ['dolisirh', 'read'],
+                    ['dolisirh', 'timesheet', 'read']
+                ]
+            ]
+        ];
+    }
+
+    /**
+     * Carry the rights given before the timesheets were split by scope, once per entity
+     *
+     * Nobody loses an access: timesheet/read gave all the timesheets, its holders receive read_all. The holders of lire
+     * receive read, that replaces it. Nothing replaces timesheet/creer: it allowed nothing, the pages look at write.
+     *
+     * @return int 1 if OK, 0 if already done, -1 if KO: timesheet/read then keeps giving all the timesheets
+     */
+    private function migrateRights(): int
+    {
+        global $conf;
+
+        if (getDolGlobalInt('DOLISIRH_TIMESHEET_RIGHTS_BY_SCOPE')) {
+            return 0;
+        }
+
+        $entity = (int) $conf->entity;
+        $grants = [
+            $this->numero . '02' => $this->numero . '01', // lire => read
+            $this->numero . '03' => $this->numero . '15'  // timesheet/read => timesheet/read_all
+        ];
+
+        $sqlQueries = [];
+        foreach (['user_rights' => 'fk_user', 'usergroup_rights' => 'fk_usergroup'] as $table => $owner) {
+            foreach ($grants as $heldRight => $newRight) {
+                $sql  = 'INSERT INTO ' . MAIN_DB_PREFIX . $table . ' (entity, ' . $owner . ', fk_id)';
+                $sql .= ' SELECT r.entity, r.' . $owner . ', ' . (int) $newRight . ' FROM ' . MAIN_DB_PREFIX . $table . ' AS r';
+                $sql .= ' WHERE r.entity = ' . $entity . ' AND r.fk_id = ' . (int) $heldRight;
+                $sql .= ' AND NOT EXISTS (SELECT 1 FROM ' . MAIN_DB_PREFIX . $table . ' AS g';
+                $sql .= ' WHERE g.entity = r.entity AND g.' . $owner . ' = r.' . $owner . ' AND g.fk_id = ' . (int) $newRight . ')';
+
+                $sqlQueries[] = $sql;
+            }
+
+            $sql  = 'DELETE FROM ' . MAIN_DB_PREFIX . $table . ' WHERE entity = ' . $entity;
+            $sql .= ' AND fk_id IN (' . (int) ($this->numero . '02') . ', ' . (int) ($this->numero . '05') . ')';
+
+            $sqlQueries[] = $sql;
+        }
+
+        $this->db->begin();
+        foreach ($sqlQueries as $sql) {
+            if (!$this->db->query($sql)) {
+                dol_syslog(__METHOD__ . ' ' . $this->db->lasterror(), LOG_ERR);
+                $this->db->rollback();
+                return -1;
+            }
+        }
+        if (dolibarr_set_const($this->db, 'DOLISIRH_TIMESHEET_RIGHTS_BY_SCOPE', 1, 'integer', 0, '', $entity) < 0) {
+            dol_syslog(__METHOD__ . ' ' . $this->db->lasterror(), LOG_ERR);
+            $this->db->rollback();
+            return -1;
+        }
+        $this->db->commit();
+
+        return 1;
     }
 
     /**

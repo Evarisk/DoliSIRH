@@ -81,7 +81,7 @@ require_once DOL_DOCUMENT_ROOT . '/core/actions_fetchobject.inc.php';
 // Security check.
 $permissionToRead = $user->hasRight('dolisirh', 'timesheet', 'read');
 $permissionToAdd  = (($object->status >= TimeSheet::STATUS_LOCKED) ? 0 : $user->hasRight('dolisirh', 'timesheet', 'write'));
-saturne_check_access($permissionToRead);
+saturne_check_access($permissionToRead && ($object->id <= 0 || timesheet_is_user_readable($user, (int) $object->fk_user_assign)));
 
 /*
  * Actions.

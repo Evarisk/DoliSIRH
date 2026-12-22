@@ -31,6 +31,7 @@ dol_include_once('/saturne/lib/object.lib.php');
 require_once __DIR__ . '/../class/timesheet.class.php';
 require_once __DIR__ . '/dolisirh_function.lib.php';
 require_once __DIR__ . '/dolisirh_timespent.lib.php';
+require_once __DIR__ . '/dolisirh_timesheet_rights.lib.php';
 
 /**
  * Prepare timesheet pages header.
@@ -87,6 +88,20 @@ function timesheet_keep_user_assign_selectable(TimeSheet $object, int $userID): 
     $type[4] = '(' . $type[4] . ') OR (t.rowid:=:' . $userID . ')';
 
     $object->fields['fk_user_assign']['type'] = implode(':', $type);
+}
+
+/**
+ * Keep only the employees whose timesheets the user may read in the select of the timesheet assignee.
+ *
+ * @param TimeSheet $object TimeSheet.
+ * @param User      $user   User.
+ */
+function timesheet_limit_user_assign_to_readable(TimeSheet $object, User $user): void
+{
+    $userIDs = timesheet_get_readable_user_ids($user);
+    if ($userIDs !== null) {
+        $object->fields['fk_user_assign']['type'] .= ' AND (t.rowid:in:' . (implode(',', $userIDs) ?: '0') . ')';
+    }
 }
 
 /**

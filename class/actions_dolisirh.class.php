@@ -73,6 +73,11 @@ class ActionsDoliSIRH
     {
         global $conf, $langs, $user;
 
+        // The tabs of a timesheet made by Saturne only look at the right timesheet/read, not at whose timesheet it is
+        if ($this->getActiveContext($parameters, ['timesheetsignature', 'timesheetdocument', 'timesheetnote', 'timesheetagenda', 'timesheetmasssignature'])) {
+            $this->checkTimeSheetAccess($object, $this->getActiveContext($parameters, 'timesheetmasssignature') !== '');
+        }
+
         if ($this->getActiveContext($parameters, 'invoicecard')) {
             if ($action == 'setdolisirhcategories' && isModEnabled('categorie') && $user->hasRight('facture', 'creer')) {
                 $result = $object->setCategoriesCommon(GETPOST('dolisirh_categories', 'array:int'), 'facture');
@@ -1399,6 +1404,69 @@ class ActionsDoliSIRH
 
 		return 0;
 	}
+
+    /**
+     * Overloading the checkSecureAccess function : replacing the parent's function with the one below
+     *
+     * The core gives any file of the module to whoever may read the module or the timesheets. The hook can only add an
+     * access, so the download of a timesheet the user may not read is stopped here
+     *
+     * @param  array $parameters Hook metadata (modulepart, original_file, entity, fuser, etc...)
+     * @return int               0 < on error, 0 on success, 1 to replace standard code
+     */
+    public function checkSecureAccess(array $parameters): int
+    {
+        global $conf;
+
+        // A file shared by link is public
+        if (($parameters['modulepart'] ?? '') !== 'dolisirh' || GETPOST('hashp', 'aZ09')) {
+            return 0;
+        }
+
+        require_once __DIR__ . '/../lib/dolisirh_timesheet_rights.lib.php';
+
+        $entity    = (int) ($parameters['entity'] ?: $conf->entity);
+        $outputDir = $conf->dolisirh->multidir_output[$entity] ?? $conf->dolisirh->dir_output;
+        $filePath  = substr((string) $parameters['original_file'], strlen($outputDir));
+        if (!timesheet_is_file_readable($this->db, $parameters['fuser'], $filePath, $entity)) {
+            httponly_accessforbidden('Access denied to this timesheet');
+        }
+
+        return 0;
+    }
+
+    /**
+     * Stop the page when the user may not read the timesheet it shows, or one of the timesheets to sign together
+     *
+     * @param  object $object          Timesheet of the page
+     * @param  bool   $isMassSignature The timesheets are given by the ids of the request
+     * @return void
+     */
+    private function checkTimeSheetAccess($object, bool $isMassSignature): void
+    {
+        global $user;
+
+        require_once __DIR__ . '/timesheet.class.php';
+        require_once __DIR__ . '/../lib/dolisirh_timesheet_rights.lib.php';
+
+        $timeSheets = [];
+        if ($isMassSignature) {
+            foreach (array_filter(array_map('intval', explode(',', GETPOST('ids', 'intcomma')))) as $timeSheetID) {
+                $timeSheet = new TimeSheet($this->db);
+                if ($timeSheet->fetch($timeSheetID) > 0) {
+                    $timeSheets[] = $timeSheet;
+                }
+            }
+        } elseif ($object instanceof TimeSheet && $object->id > 0) {
+            $timeSheets[] = $object;
+        }
+
+        foreach ($timeSheets as $timeSheet) {
+            if (!timesheet_is_user_readable($user, (int) $timeSheet->fk_user_assign)) {
+                accessforbidden();
+            }
+        }
+    }
 
     /**
      * Return the first of the given hook contexts initialized in the current request
