@@ -31,7 +31,7 @@ require_once __DIR__ . '/dolisirh_pwa_expensereport.lib.php';
  */
 function dolisirh_pwa_time_allowed(User $user): bool
 {
-	return $user->hasRight('dolisirh', 'lire') || $user->hasRight('projet', 'lire');
+	return $user->hasRight('dolisirh', 'read') || $user->hasRight('projet', 'lire');
 }
 
 /**

@@ -109,7 +109,7 @@ $now = dol_now();
 $permissionToRead   = $user->hasRight('dolisirh', 'timesheet', 'read');
 $permissiontoadd    = $user->hasRight('dolisirh', 'timesheet', 'write');
 $permissiontodelete = $user->hasRight('dolisirh', 'timesheet', 'delete') || ($permissiontoadd && isset($object->status) && $object->status == TimeSheet::STATUS_DRAFT);
-saturne_check_access($permissionToRead);
+saturne_check_access($permissionToRead && ($object->id <= 0 || timesheet_is_user_readable($user, (int) $object->fk_user_assign)));
 
 /*
  * Actions.
@@ -137,6 +137,11 @@ if (empty($resHook)) {
     }
 
     if (($action == 'add' || $action == 'update') && $permissiontoadd && !$cancel) {
+        // The select only lists the employees whose timesheets the user may read: no timesheet is made for somebody else
+        if (GETPOSTINT('fk_user_assign') > 0 && !timesheet_is_user_readable($user, GETPOSTINT('fk_user_assign'))) {
+            accessforbidden();
+        }
+
         $userTmp->fetch(GETPOST('fk_user_assign', 'int'));
         $dateStart  = dol_mktime(0, 0, 0, GETPOST('date_startmonth', 'int'), GETPOST('date_startday', 'int'), GETPOST('date_startyear', 'int'));
         $dateEnd    = dol_mktime(0, 0, 0, GETPOST('date_endmonth', 'int'), GETPOST('date_endday', 'int'), GETPOST('date_endyear', 'int'));
@@ -375,6 +380,7 @@ if ($action == 'create') {
     $object->fields['label']['default']          = $langs->trans('TimeSheet') . ' ' . dol_print_date(dol_get_first_day($timeSheetMonth['year'], $timeSheetMonth['month']), '%B %Y') . ' ' . $user->getFullName($langs, 0, 0);
     $object->fields['fk_project']['default']     = $conf->global->DOLISIRH_HR_PROJECT;
     $object->fields['fk_user_assign']['default'] = $user->id;
+    timesheet_limit_user_assign_to_readable($object, $user);
     timesheet_keep_user_assign_selectable($object, $user->id);
 
     $dateStart = dol_mktime(0, 0, 0, GETPOST('date_startmonth', 'int'), GETPOST('date_startday', 'int'), GETPOST('date_startyear', 'int'));
@@ -458,6 +464,7 @@ if (($id || $ref) && $action == 'edit') {
     $_POST['date_endmonth'] = $dateEnd['mon'];
     $_POST['date_endyear']  = $dateEnd['year'];
 
+    timesheet_limit_user_assign_to_readable($object, $user);
     timesheet_keep_user_assign_selectable($object, (int) $object->fk_user_assign);
 
     // Common attributes.

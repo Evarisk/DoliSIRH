@@ -66,7 +66,7 @@ saturne_check_access($permissionToRead);
 
 // Default to the latest timesheet month if year/month are not specified, otherwise current month.
 if ($year <= 0 || $month <= 0 || $month > 12) {
-    $sqlLatest = 'SELECT MAX(date_start) AS max_date FROM ' . MAIN_DB_PREFIX . 'dolisirh_timesheet WHERE entity IN (' . getEntity('timesheet') . ') AND status >= 0';
+    $sqlLatest = 'SELECT MAX(date_start) AS max_date FROM ' . MAIN_DB_PREFIX . 'dolisirh_timesheet WHERE entity IN (' . getEntity('timesheet') . ') AND status >= 0' . timesheet_get_readable_sql($user, 'fk_user_assign');
     $resLatest = $db->query($sqlLatest);
     $defaultTs = dol_now();
     if ($resLatest) {
@@ -114,11 +114,12 @@ $startDate   = dol_print_date($firstDayToShow, 'dayreduceformat');
 $endDate     = dol_print_date($lastDayToShow, 'dayreduceformat');
 $periodTitle = dol_ucfirst(dol_print_date($firstDayToShow, '%B %Y'));
 
-// Load all active employees.
+// Load the active employees whose timesheets the user may read.
 $employees = [];
 $sqlEmp    = 'SELECT u.rowid FROM ' . MAIN_DB_PREFIX . 'user AS u';
 $sqlEmp   .= ' WHERE u.employee = 1 AND u.statut = 1';
 $sqlEmp   .= ' AND u.entity IN (' . getEntity('user') . ')';
+$sqlEmp   .= timesheet_get_readable_sql($user, 'u.rowid');
 $sqlEmp   .= ' ORDER BY u.lastname ASC, u.firstname ASC';
 $resEmp    = $db->query($sqlEmp);
 if ($resEmp) {

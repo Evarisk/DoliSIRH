@@ -41,6 +41,7 @@ if (isModEnabled('categorie')) {
 
 // load DoliSIRH libraries.
 require_once __DIR__ . '/../../class/timesheet.class.php';
+require_once __DIR__ . '/../../lib/dolisirh_timesheet_rights.lib.php';
 
 // Global variables definitions.
 global $conf, $db, $hookmanager, $langs, $user;
@@ -153,6 +154,18 @@ $permissiontoread   = $user->hasRight('dolisirh', 'timesheet', 'read');
 $permissiontoadd    = $user->hasRight('dolisirh', 'timesheet', 'write');
 $permissiontodelete = $user->hasRight('dolisirh', 'timesheet', 'delete');
 saturne_check_access($permissiontoread);
+
+// The mass actions work on the posted ids: drop the timesheets the list does not show to the user
+if (!empty($toselect) && timesheet_get_readable_user_ids($user) !== null) {
+    $sql      = 'SELECT t.rowid FROM ' . MAIN_DB_PREFIX . 'dolisirh_timesheet AS t';
+    $sql     .= ' WHERE t.rowid IN (' . implode(',', array_map('intval', $toselect)) . ')';
+    $sql     .= timesheet_get_readable_sql($user, 't.fk_user_assign');
+    $resql    = $db->query($sql);
+    $toselect = [];
+    while ($resql && ($obj = $db->fetch_object($resql))) {
+        $toselect[] = (int) $obj->rowid;
+    }
+}
 
 /*
  * Actions
@@ -271,6 +284,7 @@ if ($object->ismultientitymanaged == 1) {
     $sql .= ' WHERE 1 = 1';
 }
 $sql .= ' AND t.status >= ' . TimeSheet::STATUS_DRAFT;
+$sql .= timesheet_get_readable_sql($user, 't.fk_user_assign');
 
 foreach ($search as $key => $val) {
     if (array_key_exists($key, $object->fields)) {

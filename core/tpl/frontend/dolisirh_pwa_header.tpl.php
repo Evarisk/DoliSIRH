@@ -38,7 +38,7 @@ $moduleIcon  = dol_buildpath('/dolisirh/img/dolisirh_color.png', 1);
 			<span class="ts-profile-badge__label"><?php echo dol_escape_htmltag($companyName); ?></span>
 		</span>
 	</div>
-	<h1 class="ts-title"><?php echo $langs->trans($pwaPage === 'expensereport' ? 'TripsAndExpenses' : 'TimeSpending'); ?></h1>
+	<h1 class="ts-title"><?php echo $langs->trans($pwaPage === 'expensereport' ? 'TripsAndExpenses' : 'PwaTimeTitle'); ?></h1>
 	<div class="ts-header__right">
 		<span class="ts-user-chip" title="<?php echo dol_escape_htmltag($user->getFullName($langs)); ?>">
 			<?php echo Form::showphoto('userphoto', $user, 0, 0, 0, 'photouserphoto userphoto', 'mini', 0, 1); ?>
