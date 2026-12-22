@@ -98,18 +98,30 @@ if ($action == 'deleteFile' && $isOwnFilesFolder) {
 	}
 }
 
-// 2. AJAX JSON endpoints for the PWA
+// 2. AJAX JSON endpoints for the PWA. They work for the logged in user, or for one of the people of their team
+// when a manager clocks for them: the time, the running entry and the state are then the ones of that person
+$actingUser = $user;
+if (in_array($action, ['pwa_get_state', 'pwa_start_clock', 'pwa_cancel_clock', 'pwa_add_timespent', 'pwa_delete_timespent'], true)) {
+	$actingUser = dolisirh_pwa_get_acting_user($db, $langs, $user, GETPOSTINT('for_user'));
+	if ($actingUser === null) {
+		top_httphead('application/json');
+		print json_encode(['success' => false, 'error' => $langs->transnoentities('NotEnoughPermissions')]);
+		exit;
+	}
+}
+
 if ($action == 'pwa_get_state') {
 	top_httphead('application/json');
 	$selectedDate = GETPOST('selected_date', 'alphanohtml');
 	$calMonth     = GETPOST('cal_month', 'alphanohtml');
-	$state        = dolisirh_pwa_get_state($db, $langs, $user, $selectedDate, $calMonth);
+	$state        = dolisirh_pwa_get_state($db, $langs, $actingUser, $selectedDate, $calMonth);
 	print json_encode(['success' => true, 'state' => $state]);
 	exit;
 }
 
 // Start a time entry: the task and the start time are kept until the entry is stopped.
 // On a project, the time goes to its default task; only the HR project is clocked by task.
+// Without a project chosen, the time goes to the "Divers" project.
 if ($action == 'pwa_start_clock') {
 	top_httphead('application/json');
 	if (!$user->hasRight('projet', 'lire') && !$user->hasRight('dolisirh', 'lire')) {
@@ -130,10 +142,20 @@ if ($action == 'pwa_start_clock') {
 	}
 
 	// One entry running at a time: it is stopped before the next one starts
-	$running = dolisirh_pwa_get_running($db, $conf, $user);
+	$running = dolisirh_pwa_get_running($db, $conf, $actingUser);
 	if (!empty($running)) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('ErrorPwaAlreadyRunning', $running[0][$running[0]['is_default'] ? 'project_title' : 'task_label'])]);
 		exit;
+	}
+
+	if ($projectId <= 0) {
+		$miscProject = dolisirh_pwa_get_or_create_misc_project($db, $langs, $user);
+		if ($miscProject === null) {
+			print json_encode(['success' => false, 'error' => $langs->transnoentities('Error')]);
+			exit;
+		}
+		$projectId = (int) $miscProject->id;
+		$taskId    = 0;
 	}
 
 	if (!dolisirh_pwa_is_hr_project($projectId)) {
@@ -156,12 +178,12 @@ if ($action == 'pwa_start_clock') {
 	}
 
 	$running[] = ['task_id' => $taskId, 'date' => $dateStr, 'start_hm' => $startHm];
-	if (!dolisirh_pwa_write_running($db, $conf, $user, $running)) {
+	if (!dolisirh_pwa_write_running($db, $conf, $actingUser, $running)) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('Error')]);
 		exit;
 	}
 
-	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $user, $dateStr, $calMonth)]);
+	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $actingUser, $dateStr, $calMonth)]);
 	exit;
 }
 
@@ -173,15 +195,15 @@ if ($action == 'pwa_cancel_clock') {
 	$selectedDate = (string) ($payload['selected_date'] ?? '');
 	$calMonth     = (string) ($payload['cal_month'] ?? '');
 
-	$running = array_filter(dolisirh_pwa_read_running($db, $conf, $user), function (array $runningEntry) use ($taskId): bool {
+	$running = array_filter(dolisirh_pwa_read_running($db, $conf, $actingUser), function (array $runningEntry) use ($taskId): bool {
 		return $runningEntry['task_id'] !== $taskId;
 	});
-	if (!dolisirh_pwa_write_running($db, $conf, $user, $running)) {
+	if (!dolisirh_pwa_write_running($db, $conf, $actingUser, $running)) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('Error')]);
 		exit;
 	}
 
-	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $user, $selectedDate, $calMonth)]);
+	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $actingUser, $selectedDate, $calMonth)]);
 	exit;
 }
 
@@ -204,7 +226,7 @@ if ($action == 'pwa_add_timespent') {
 	$calMonth      = (string) ($payload['cal_month'] ?? GETPOST('cal_month', 'alphanohtml'));
 
 	// Stopping a running entry: its day and start time are the ones kept on the server
-	$running = $stopRunning ? dolisirh_pwa_read_running($db, $conf, $user) : [];
+	$running = $stopRunning ? dolisirh_pwa_read_running($db, $conf, $actingUser) : [];
 	if ($stopRunning) {
 		$runningEntry = null;
 		foreach ($running as $index => $entry) {
@@ -215,7 +237,7 @@ if ($action == 'pwa_add_timespent') {
 			}
 		}
 		if ($runningEntry === null) {
-			print json_encode(['success' => false, 'error' => $langs->transnoentities('ErrorPwaNotRunning'), 'state' => dolisirh_pwa_get_state($db, $langs, $user, $dateStr, $calMonth)]);
+			print json_encode(['success' => false, 'error' => $langs->transnoentities('ErrorPwaNotRunning'), 'state' => dolisirh_pwa_get_state($db, $langs, $actingUser, $dateStr, $calMonth)]);
 			exit;
 		}
 		$dateStr = $runningEntry['date'];
@@ -250,7 +272,7 @@ if ($action == 'pwa_add_timespent') {
 	}
 	[$task, $project] = $taskAndProject;
 
-	dolisirh_pwa_ensure_contributor($db, $user, (int) $task->fk_project, (int) $task->id);
+	dolisirh_pwa_ensure_contributor($db, $actingUser, (int) $task->fk_project, (int) $task->id);
 
 	// The day at noon in the server timezone, the start read as the core reads it: in $conf->tzuserinputkey, the server
 	// timezone unless MAIN_TZUSERINPUTKEY says otherwise
@@ -260,7 +282,7 @@ if ($action == 'pwa_add_timespent') {
 
 	$task->timespent_duration = $durationSec;
 	$task->timespent_note     = $note;
-	$task->timespent_fk_user  = $user->id;
+	$task->timespent_fk_user  = $actingUser->id;
 
 	$resAdd = dolisirh_add_time_spent($task, $user, (int) $dateTs, $startTs);
 	if ($resAdd <= 0) {
@@ -269,7 +291,7 @@ if ($action == 'pwa_add_timespent') {
 	}
 
 	if ($stopRunning) {
-		dolisirh_pwa_write_running($db, $conf, $user, $running);
+		dolisirh_pwa_write_running($db, $conf, $actingUser, $running);
 	}
 
 	$savedMedias    = [];
@@ -280,7 +302,7 @@ if ($action == 'pwa_add_timespent') {
 		$mediaBlockHtml = dolisirh_pwa_media_block(dolisirh_pwa_temp_sub_dir(saturne_get_upload_token($uploadTokenContext)));
 	}
 
-	$state = dolisirh_pwa_get_state($db, $langs, $user, $dateStr, $calMonth);
+	$state = dolisirh_pwa_get_state($db, $langs, $actingUser, $dateStr, $calMonth);
 
 	print json_encode([
 		'success'          => true,
@@ -305,13 +327,13 @@ if ($action == 'pwa_delete_timespent') {
 		exit;
 	}
 
-	// Verify ownership or admin right
+	// An entry of the person the app clocks for (oneself or one of the people of one's team), or admin right
 	$sqlCheck  = 'SELECT rowid, fk_element, fk_user FROM ' . MAIN_DB_PREFIX . 'element_time';
 	$sqlCheck .= ' WHERE rowid = ' . (int) $timeSpentId . " AND elementtype = 'task'";
 	$resCheck  = $db->query($sqlCheck);
 	$objCheck  = $resCheck ? $db->fetch_object($resCheck) : null;
 
-	if (!$objCheck || ((int) $objCheck->fk_user !== (int) $user->id && empty($user->admin))) {
+	if (!$objCheck || ((int) $objCheck->fk_user !== (int) $actingUser->id && empty($user->admin))) {
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('NotEnoughPermissions')]);
 		exit;
 	}
@@ -329,6 +351,6 @@ if ($action == 'pwa_delete_timespent') {
 		dolisirh_pwa_delete_entry_medias($conf, (string) $project->ref, (string) $task->ref, $timeSpentId);
 	}
 
-	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $user, $selectedDate, $calMonth)]);
+	print json_encode(['success' => true, 'state' => dolisirh_pwa_get_state($db, $langs, $actingUser, $selectedDate, $calMonth)]);
 	exit;
 }

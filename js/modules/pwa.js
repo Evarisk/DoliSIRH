@@ -42,6 +42,10 @@ window.dolisirh.pwa = {
 	draftKey: 'dolisirh_pwa_draft',
 	// Answer of the confirmation dialog while it is open
 	confirmResolve: null,
+	// Logged in user and the people of their team they may clock for: me, members
+	team: null,
+	// Person of the team the app clocks for, 0 for oneself. Not kept: a reload comes back to oneself
+	forUserId: 0,
 };
 
 /**
@@ -57,6 +61,7 @@ window.dolisirh.pwa.init = function() {
 
 	window.dolisirh.pwa.state = window.dolisirh.pwa.readJsonScript('dolisirh-pwa-initial-state', null);
 	window.dolisirh.pwa.labels = window.dolisirh.pwa.readJsonScript('dolisirh-pwa-labels', {});
+	window.dolisirh.pwa.team = window.dolisirh.pwa.readJsonScript('dolisirh-pwa-team', null);
 
 	// A button of the bottom bar from another page names the tab; then it is the one kept, and the address is cleaned
 	var urlParams = new URLSearchParams(window.location.search);
@@ -383,19 +388,68 @@ window.dolisirh.pwa.getToken = function() {
 window.dolisirh.pwa.fetchState = function(selectedDate, calMonth) {
 	var appEl = document.getElementById('dolisirh-pwa-app');
 	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
-	var url = baseUrl + '?action=pwa_get_state&selected_date=' + encodeURIComponent(selectedDate || '') + '&cal_month=' + encodeURIComponent(calMonth || '') + '&token=' + encodeURIComponent(window.dolisirh.pwa.getToken());
+	var url = baseUrl + '?action=pwa_get_state&selected_date=' + encodeURIComponent(selectedDate || '') + '&cal_month=' + encodeURIComponent(calMonth || '') + '&token=' + encodeURIComponent(window.dolisirh.pwa.getToken()) + window.dolisirh.pwa.forUserQuery();
 
 	return fetch(url, { credentials: 'same-origin' })
 		.then(function(r) { return r.json(); })
 		.then(function(res) {
 			if (res && res.success && res.state) {
-				window.dolisirh.pwa.state = res.state;
-				window.dolisirh.pwa.renderAll();
+				window.dolisirh.pwa.applyState(res.state);
 			}
 		})
 		.catch(function(err) {
 			window.dolisirh.pwa.showMsg(err.message || 'Erreur réseau', 'err');
 		});
+};
+
+/**
+ * Query string naming the person of the team the app clocks for, empty for oneself.
+ *
+ * @returns {string}
+ */
+window.dolisirh.pwa.forUserQuery = function() {
+	var pwa = window.dolisirh.pwa;
+	return pwa.forUserId > 0 ? '&for_user=' + encodeURIComponent(String(pwa.forUserId)) : '';
+};
+
+/**
+ * Person of the team the app clocks for, null for oneself.
+ *
+ * @returns {Object|null} Person: id, name, job, photo
+ */
+window.dolisirh.pwa.actingPerson = function() {
+	var pwa = window.dolisirh.pwa;
+	return pwa.forUserId > 0 ? pwa.findPerson(pwa.forUserId) : null;
+};
+
+/**
+ * Person of the team, by their id.
+ *
+ * @param {number} userId User ID
+ * @returns {Object|null}
+ */
+window.dolisirh.pwa.findPerson = function(userId) {
+	var pwa = window.dolisirh.pwa;
+	var members = (pwa.team && Array.isArray(pwa.team.members)) ? pwa.team.members : [];
+	return members.find(function(member) { return Number(member.id) === Number(userId); }) || null;
+};
+
+/**
+ * Show a state sent back by the server, unless it is about another person than the one chosen since: an answer
+ * arriving late must not show the time of the previous person.
+ *
+ * @param {Object} state State of the page
+ * @returns {boolean} Whether the state is shown
+ */
+window.dolisirh.pwa.applyState = function(state) {
+	var pwa = window.dolisirh.pwa;
+	var expectedId = pwa.forUserId > 0 ? pwa.forUserId : (pwa.team && pwa.team.me ? Number(pwa.team.me.id) : 0);
+	if (!state || (expectedId > 0 && state.user && Number(state.user.id) !== expectedId)) {
+		return false;
+	}
+	pwa.state = state;
+	pwa.renderAll();
+	return true;
 };
 
 /**
@@ -457,6 +511,7 @@ window.dolisirh.pwa.bindEvents = function() {
 	}
 
 	pwa.bindPickerEvents();
+	pwa.bindTeamEvents();
 	pwa.bindClockEvents();
 	pwa.bindConfirmEvents();
 };
@@ -921,7 +976,8 @@ window.dolisirh.pwa.fieldValue = function(id, keep) {
  */
 window.dolisirh.pwa.saveDraft = function() {
 	var pwa = window.dolisirh.pwa;
-	if (!pwa.state || pwa.restoringDraft) {
+	// The draft is about oneself: clocking for someone of the team leaves it as it was
+	if (!pwa.state || pwa.restoringDraft || pwa.forUserId > 0) {
 		return;
 	}
 	var draft = {
@@ -1024,7 +1080,7 @@ window.dolisirh.pwa.projectPhotoHtml = function(project, className) {
  * @param {HTMLElement} container Element holding project photos
  * @returns {void}
  */
-window.dolisirh.pwa.bindPhotoFallback = function(container) {
+window.dolisirh.pwa.bindPhotoFallback = function(container, icon) {
 	// The error event does not bubble: caught on the way down
 	container.addEventListener('error', function(e) {
 		var img = e.target;
@@ -1033,8 +1089,28 @@ window.dolisirh.pwa.bindPhotoFallback = function(container) {
 		}
 		var frame = img.parentNode;
 		frame.classList.add('is-empty');
-		frame.innerHTML = '<i class="fas fa-project-diagram"></i>';
+		frame.innerHTML = '<i class="fas ' + (icon || 'fa-project-diagram') + '"></i>';
 	}, true);
+};
+
+/**
+ * Project taking the time clocked without choosing one: "Divers". Its id is 0 until the first time is clocked on it.
+ *
+ * @returns {Object|null} Project: id, ref, title, photo
+ */
+window.dolisirh.pwa.miscProject = function() {
+	var pwa = window.dolisirh.pwa;
+	return (pwa.state && pwa.state.misc_project) ? pwa.state.misc_project : null;
+};
+
+/**
+ * Project the next entry goes to: the one chosen, "Divers" otherwise. Null when a task of the HR project is chosen.
+ *
+ * @returns {Object|null}
+ */
+window.dolisirh.pwa.clockProject = function() {
+	var pwa = window.dolisirh.pwa;
+	return pwa.selectedProject || pwa.miscProject();
 };
 
 /**
@@ -1051,7 +1127,8 @@ window.dolisirh.pwa.renderQuickPicks = function() {
 	}
 
 	var picks = Array.isArray(pwa.state.quick_picks) ? pwa.state.quick_picks : [];
-	var selectedProjectId = pwa.selectedProject ? pwa.selectedProject.id : 0;
+	var clockProject = pwa.clockProject();
+	var selectedProjectId = clockProject ? clockProject.id : 0;
 	var selectedTaskId = pwa.selectedHrTask ? pwa.selectedHrTask.id : 0;
 	field.hidden = picks.length === 0;
 	box.innerHTML = picks.map(function(pick, index) {
@@ -1200,6 +1277,7 @@ window.dolisirh.pwa.renderAll = function() {
 		projDateInput.value = pwa.state.selected_date;
 	}
 
+	pwa.renderTeamBar();
 	pwa.renderHrTopBars();
 	pwa.renderWeekBar();
 	pwa.renderHrTaskCards();
@@ -1569,14 +1647,16 @@ window.dolisirh.pwa.renderProjectPick = function() {
 		return;
 	}
 
-	var project = pwa.selectedProject;
+	// Nothing chosen: the time goes to "Divers", said under its title
+	var isDefault = !pwa.selectedProject;
+	var project = pwa.clockProject();
 	var hrTask = pwa.selectedHrTask;
 	var label = pwa.label('pickProject');
 	var context = '';
 	if (project) {
 		var choice = { is_hr: Boolean(hrTask), task_id: hrTask ? hrTask.id : 0, task_label: hrTask ? hrTask.label : '', project_ref: project.ref, project_title: project.title };
 		label = pwa.entryTitle(choice);
-		context = pwa.entryContext(choice);
+		context = isDefault ? pwa.label('miscDefault') : pwa.entryContext(choice);
 	}
 	// Written again only when the photo changes: the image is not loaded at each render
 	var photoKey = project ? String(project.photo || project.id) : '';
@@ -1585,7 +1665,7 @@ window.dolisirh.pwa.renderProjectPick = function() {
 		photoEl.innerHTML = photoKey ? pwa.projectPhotoHtml(project, 'ts-project-pick__photo-frame') : '';
 	}
 	photoEl.hidden = photoKey === '';
-	btn.classList.toggle('is-empty', !project);
+	btn.classList.toggle('is-empty', isDefault);
 	labelEl.textContent = label;
 	contextEl.textContent = context;
 	contextEl.hidden = context === '';
@@ -1702,12 +1782,13 @@ window.dolisirh.pwa.openPicker = function() {
 };
 
 /**
- * Close the picker.
+ * Close a picker: the project one by default.
  *
+ * @param {string} [dialogId] Id of the dialog
  * @returns {void}
  */
-window.dolisirh.pwa.closePicker = function() {
-	var dialog = document.getElementById('pwa-picker');
+window.dolisirh.pwa.closePicker = function(dialogId) {
+	var dialog = document.getElementById(dialogId || 'pwa-picker');
 	if (!dialog) {
 		return;
 	}
@@ -1735,15 +1816,18 @@ window.dolisirh.pwa.renderPickerList = function() {
 
 	var words = pwa.foldText(search ? search.value : '').split(/\s+/).filter(Boolean);
 	var projects = Array.isArray(pwa.state.projects) ? pwa.state.projects : [];
+	var clockProject = pwa.selectedHrTask ? null : pwa.clockProject();
+	var misc = pwa.miscProject();
 	list.innerHTML = projects.filter(function(p) {
 		return pwa.matchesSearch(p.title + ' ' + p.ref, words);
 	}).map(function(p) {
-		var isActive = Boolean(pwa.selectedProject && pwa.selectedProject.id === p.id);
+		var isActive = Boolean(clockProject && clockProject.id === p.id);
+		var isMisc = Boolean(misc && misc.id === p.id);
 		return '<li><button type="button" class="ts-picker__row' + (isActive ? ' is-active' : '') + '" data-project-id="' + p.id + '">' +
 			pwa.projectPhotoHtml(p, 'ts-picker__photo') +
 			'<span class="ts-picker__text">' +
 				'<span class="ts-picker__label">' + pwa.esc(p.title || p.ref) + '</span>' +
-				'<span class="ts-picker__meta">' + pwa.esc(p.ref) + '</span>' +
+				'<span class="ts-picker__meta">' + pwa.esc(p.ref + (isMisc ? ' · ' + pwa.label('miscDefault') : '')) + '</span>' +
 			'</span>' +
 			(isActive ? '<i class="fas fa-check" aria-hidden="true"></i>' : '') +
 		'</button></li>';
@@ -1751,8 +1835,199 @@ window.dolisirh.pwa.renderPickerList = function() {
 };
 
 /**
- * Enable the Pointer button once a project and a start time are chosen, the Validate button once the entry
- * being stopped has a duration.
+ * Photo of a person, or the user icon when they have none.
+ *
+ * @param {Object|null} person Person: photo
+ * @param {string} className Class of the frame
+ * @returns {string} HTML
+ */
+window.dolisirh.pwa.personPhotoHtml = function(person, className) {
+	var pwa = window.dolisirh.pwa;
+	var photo = person && person.photo ? person.photo : '';
+	return '<span class="' + className + (photo ? '' : ' is-empty') + '" aria-hidden="true">' +
+		(photo ? '<img src="' + pwa.esc(photo) + '" alt="" loading="lazy">' : '<i class="fas fa-user"></i>') +
+	'</span>';
+};
+
+/**
+ * Show for whom the app clocks: the bar of a manager turns amber while they clock for someone of their team, and
+ * the Pointer button names that person. The working hours notice is about oneself only.
+ *
+ * @returns {void}
+ */
+window.dolisirh.pwa.renderTeamBar = function() {
+	var pwa = window.dolisirh.pwa;
+	var person = pwa.actingPerson();
+	var startLabel = document.getElementById('pwa-btn-start-label');
+	var notice = document.getElementById('pwa-no-working-hours');
+	var bar = document.getElementById('pwa-team-bar');
+
+	if (startLabel) {
+		startLabel.textContent = person ? pwa.label('startFor', person.name) : pwa.label('startAction');
+	}
+	if (notice && pwa.state) {
+		notice.hidden = Boolean(person) || Boolean(pwa.state.has_working_hours);
+	}
+	if (!bar) {
+		return;
+	}
+
+	var shown = person || (pwa.team ? pwa.team.me : null);
+	var photoEl = document.getElementById('pwa-team-pick-photo');
+	var photoKey = shown ? String(shown.id) : '';
+	if (photoEl && photoEl.getAttribute('data-person') !== photoKey) {
+		photoEl.setAttribute('data-person', photoKey);
+		photoEl.innerHTML = pwa.personPhotoHtml(shown, 'ts-team-pick__photo-frame');
+	}
+	bar.classList.toggle('is-other', Boolean(person));
+	document.getElementById('pwa-team-pick-caption').textContent = pwa.label(person ? 'forOther' : 'forCaption');
+	document.getElementById('pwa-team-pick-name').textContent = person ? person.name : pwa.label('forMe');
+	document.getElementById('pwa-team-reset').hidden = !person;
+};
+
+/**
+ * Bind the bar of a manager: the button choosing the person, its picker, and the way back to oneself.
+ *
+ * @returns {void}
+ */
+window.dolisirh.pwa.bindTeamEvents = function() {
+	var pwa = window.dolisirh.pwa;
+	var dialog = document.getElementById('pwa-team-picker');
+	var pickBtn = document.getElementById('pwa-team-pick');
+	if (!dialog || !pickBtn) {
+		return;
+	}
+	var search = document.getElementById('pwa-team-picker-search');
+	var list = document.getElementById('pwa-team-picker-list');
+
+	pickBtn.addEventListener('click', function() {
+		pwa.openTeamPicker();
+	});
+	document.getElementById('pwa-team-reset').addEventListener('click', function() {
+		pwa.selectPerson(0);
+	});
+	pwa.bindPhotoFallback(pickBtn, 'fa-user');
+	pwa.bindPhotoFallback(list, 'fa-user');
+	document.getElementById('pwa-team-picker-close').addEventListener('click', function() {
+		pwa.closePicker('pwa-team-picker');
+	});
+	search.addEventListener('input', function() {
+		pwa.renderTeamList();
+	});
+	// Enter takes the only row left, otherwise it puts the keyboard away to show the whole list
+	search.addEventListener('keydown', function(e) {
+		if (e.key !== 'Enter') {
+			return;
+		}
+		e.preventDefault();
+		var rows = list.querySelectorAll('.ts-picker__row');
+		if (rows.length === 1) {
+			rows[0].click();
+		} else {
+			search.blur();
+		}
+	});
+	dialog.addEventListener('cancel', function(e) {
+		e.preventDefault();
+		pwa.closePicker('pwa-team-picker');
+	});
+	list.addEventListener('click', function(e) {
+		var row = e.target.closest('.ts-picker__row');
+		if (!row || !list.contains(row)) {
+			return;
+		}
+		pwa.selectPerson(parseInt(row.getAttribute('data-user-id'), 10));
+		pwa.closePicker('pwa-team-picker');
+	});
+};
+
+/**
+ * Open the picker of the people a manager clocks for.
+ *
+ * @returns {void}
+ */
+window.dolisirh.pwa.openTeamPicker = function() {
+	var pwa = window.dolisirh.pwa;
+	var dialog = document.getElementById('pwa-team-picker');
+	if (!dialog) {
+		return;
+	}
+
+	var search = document.getElementById('pwa-team-picker-search');
+	search.value = '';
+	pwa.renderTeamList();
+	if (typeof dialog.showModal === 'function') {
+		dialog.showModal();
+	} else {
+		dialog.setAttribute('open', '');
+	}
+	document.getElementById('pwa-team-picker-list').scrollTop = 0;
+	if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+		search.focus();
+	}
+};
+
+/**
+ * Write the people matching the search in the picker: oneself first, then the team.
+ *
+ * @returns {void}
+ */
+window.dolisirh.pwa.renderTeamList = function() {
+	var pwa = window.dolisirh.pwa;
+	var list = document.getElementById('pwa-team-picker-list');
+	var search = document.getElementById('pwa-team-picker-search');
+	if (!list || !pwa.team || !pwa.team.me) {
+		return;
+	}
+
+	var words = pwa.foldText(search ? search.value : '').split(/\s+/).filter(Boolean);
+	var me = { id: pwa.team.me.id, name: pwa.team.me.name, job: pwa.label('me'), photo: pwa.team.me.photo };
+	var people = [me].concat(Array.isArray(pwa.team.members) ? pwa.team.members : []);
+	var activeId = pwa.forUserId > 0 ? pwa.forUserId : Number(me.id);
+	list.innerHTML = people.filter(function(person) {
+		return pwa.matchesSearch(person.name + ' ' + (person.job || ''), words);
+	}).map(function(person) {
+		var isActive = Number(person.id) === activeId;
+		return '<li><button type="button" class="ts-picker__row' + (isActive ? ' is-active' : '') + '" data-user-id="' + Number(person.id) + '">' +
+			pwa.personPhotoHtml(person, 'ts-picker__photo is-person') +
+			'<span class="ts-picker__text">' +
+				'<span class="ts-picker__label">' + pwa.esc(person.name) + '</span>' +
+				(person.job ? '<span class="ts-picker__meta">' + pwa.esc(person.job) + '</span>' : '') +
+			'</span>' +
+			(isActive ? '<i class="fas fa-check" aria-hidden="true"></i>' : '') +
+		'</button></li>';
+	}).join('') || '<li class="ts-picker__empty">' + pwa.esc(pwa.label('noPerson')) + '</li>';
+};
+
+/**
+ * Clock for a person of the team, or for oneself with 0: every tab reloads with their time. The entry being stopped
+ * and the comment typed were about the previous person; the project chosen stays, to clock several people on it.
+ *
+ * @param {number} userId User ID, 0 or one's own id for oneself
+ * @returns {void}
+ */
+window.dolisirh.pwa.selectPerson = function(userId) {
+	var pwa = window.dolisirh.pwa;
+	var nextId = pwa.findPerson(userId) ? Number(userId) : 0;
+	if (nextId === pwa.forUserId) {
+		return;
+	}
+
+	pwa.stopping = null;
+	var noteEl = document.getElementById('pwa-proj-note');
+	if (noteEl) {
+		noteEl.value = '';
+	}
+	pwa.forUserId = nextId;
+	pwa.renderTeamBar();
+	if (pwa.state) {
+		pwa.fetchState(pwa.state.selected_date, pwa.state.cal_month ? pwa.state.cal_month.ym : '');
+	}
+};
+
+/**
+ * Enable the Pointer button once a start time is chosen, without a project the time going to "Divers", the
+ * Validate button once the entry being stopped has a duration.
  *
  * @returns {void}
  */
@@ -1764,7 +2039,7 @@ window.dolisirh.pwa.updateClockButtons = function() {
 
 	var hasRunning = Boolean(pwa.state && Array.isArray(pwa.state.running) && pwa.state.running.length);
 	if (startBtn) {
-		startBtn.disabled = pwa.saving || !pwa.selectedProject || hasRunning || pwa.hmToMin(pwa.fieldValue('pwa-proj-start')) < 0 || pwa.fieldValue('pwa-proj-date') === '';
+		startBtn.disabled = pwa.saving || !pwa.clockProject() || hasRunning || pwa.hmToMin(pwa.fieldValue('pwa-proj-start')) < 0 || pwa.fieldValue('pwa-proj-date') === '';
 	}
 
 	var minutes = pwa.clockMinutes();
@@ -1788,7 +2063,7 @@ window.dolisirh.pwa.postJson = function(action, payload) {
 	var appEl = document.getElementById('dolisirh-pwa-app');
 	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
 
-	return fetch(baseUrl + '?action=' + encodeURIComponent(action) + '&token=' + encodeURIComponent(pwa.getToken()), {
+	return fetch(baseUrl + '?action=' + encodeURIComponent(action) + '&token=' + encodeURIComponent(pwa.getToken()) + pwa.forUserQuery(), {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { 'Content-Type': 'application/json' },
@@ -1801,13 +2076,15 @@ window.dolisirh.pwa.postJson = function(action, payload) {
 };
 
 /**
- * Start a time entry on the selected project: kept on the server until it is stopped.
+ * Start a time entry on the selected project, on "Divers" without one: kept on the server until it is stopped.
+ * "Divers" is created by the server the first time, sent as project 0.
  *
  * @returns {void}
  */
 window.dolisirh.pwa.startClock = function() {
 	var pwa = window.dolisirh.pwa;
-	if (!pwa.selectedProject || pwa.saving || !pwa.state) {
+	var project = pwa.clockProject();
+	if (!project || pwa.saving || !pwa.state) {
 		return;
 	}
 
@@ -1817,7 +2094,7 @@ window.dolisirh.pwa.startClock = function() {
 	pwa.updateClockButtons();
 
 	pwa.postJson('pwa_start_clock', {
-		project_id: pwa.selectedProject.id,
+		project_id: project.id,
 		task_id: pwa.selectedHrTask ? pwa.selectedHrTask.id : 0,
 		date: pwa.fieldValue('pwa-proj-date') || pwa.state.selected_date,
 		start_hm: startHm,
@@ -1825,9 +2102,8 @@ window.dolisirh.pwa.startClock = function() {
 	}).then(function(res) {
 		pwa.saving = false;
 		if (res && res.success && res.state) {
-			pwa.state = res.state;
 			pwa.clockDate = '';
-			pwa.renderAll();
+			pwa.applyState(res.state);
 			pwa.showMsg(pwa.label('started', startHm), 'ok');
 		} else {
 			pwa.showMsg((res && res.error) ? res.error : pwa.label('error'), 'err');
@@ -1943,8 +2219,7 @@ window.dolisirh.pwa.cancelRunning = function(taskId) {
 			return;
 		}
 		if (res && res.success && res.state) {
-			pwa.state = res.state;
-			pwa.renderAll();
+			pwa.applyState(res.state);
 			pwa.showMsg(pwa.label('cancelled'), 'ok');
 		} else {
 			pwa.showMsg((res && res.error) ? res.error : pwa.label('error'), 'err');
@@ -1994,8 +2269,7 @@ window.dolisirh.pwa.stopClock = function() {
 			}
 		} else if (res && res.state) {
 			// The entry was stopped or given up elsewhere: the panel closes on the fresh state
-			pwa.state = res.state;
-			pwa.renderAll();
+			pwa.applyState(res.state);
 		}
 		pwa.updateClockButtons();
 	});
@@ -2011,7 +2285,7 @@ window.dolisirh.pwa.submitTimeSpent = function(payload) {
 	var pwa = window.dolisirh.pwa;
 	var appEl = document.getElementById('dolisirh-pwa-app');
 	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
-	var url = baseUrl + '?action=pwa_add_timespent&token=' + encodeURIComponent(pwa.getToken());
+	var url = baseUrl + '?action=pwa_add_timespent&token=' + encodeURIComponent(pwa.getToken()) + pwa.forUserQuery();
 
 	return fetch(url, {
 		method: 'POST',
@@ -2022,8 +2296,7 @@ window.dolisirh.pwa.submitTimeSpent = function(payload) {
 		.then(function(r) { return r.json(); })
 		.then(function(res) {
 			if (res && res.success && res.state) {
-				pwa.state = res.state;
-				pwa.renderAll();
+				pwa.applyState(res.state);
 				var range = (payload.start_hm && payload.end_hm) ? (payload.start_hm + ' - ' + payload.end_hm + ', ') : '';
 				var mediaCount = Array.isArray(res.saved_medias) ? res.saved_medias.length : 0;
 				var mediaMsg = mediaCount > 0 ? ' · ' + pwa.label('mediasSaved', String(mediaCount)) : '';
@@ -2049,7 +2322,7 @@ window.dolisirh.pwa.deleteTimeSpent = function(timeSpentId) {
 	var pwa = window.dolisirh.pwa;
 	var appEl = document.getElementById('dolisirh-pwa-app');
 	var baseUrl = appEl ? appEl.getAttribute('data-ajax-url') : window.location.pathname;
-	var url = baseUrl + '?action=pwa_delete_timespent&token=' + encodeURIComponent(pwa.getToken());
+	var url = baseUrl + '?action=pwa_delete_timespent&token=' + encodeURIComponent(pwa.getToken()) + pwa.forUserQuery();
 
 	return fetch(url, {
 		method: 'POST',
@@ -2064,8 +2337,7 @@ window.dolisirh.pwa.deleteTimeSpent = function(timeSpentId) {
 		.then(function(r) { return r.json(); })
 		.then(function(res) {
 			if (res && res.success && res.state) {
-				pwa.state = res.state;
-				pwa.renderAll();
+				pwa.applyState(res.state);
 				pwa.showMsg(pwa.label('deleted'), 'ok');
 			} else {
 				pwa.showMsg((res && res.error) ? res.error : pwa.label('error'), 'err');

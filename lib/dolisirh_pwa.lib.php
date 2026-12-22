@@ -50,6 +50,173 @@ const DOLISIRH_PWA_RUNNING_PARAM = 'DOLISIRH_PWA_RUNNING';
 const DOLISIRH_PWA_DEFAULT_TASK_PREFIX = 'SPJ_';
 
 /**
+ * Constant holding the "Divers" project, which takes the time clocked without choosing a project.
+ */
+const DOLISIRH_PWA_MISC_PROJECT_CONST = 'DOLISIRH_PWA_MISC_PROJECT';
+
+/**
+ * People a manager may clock for: the active users below them in the hierarchy, at every level, as the core lets a
+ * manager enter the expense reports of their team. Themselves aside.
+ *
+ * @param  DoliDB    $db    Database handler
+ * @param  Translate $langs Translation object
+ * @param  User      $user  Logged in user
+ * @return array            List of [id, name, job, photo], sorted by name
+ */
+function dolisirh_pwa_get_team(DoliDB $db, Translate $langs, User $user): array
+{
+	$childIds = array_diff(array_map('intval', array_values($user->getAllChildIds())), [(int) $user->id]);
+	if (empty($childIds)) {
+		return [];
+	}
+
+	$sql  = 'SELECT u.rowid FROM ' . MAIN_DB_PREFIX . 'user as u';
+	$sql .= ' WHERE u.rowid IN (' . $db->sanitize(implode(',', $childIds)) . ')';
+	$sql .= ' AND u.statut = 1 AND u.entity IN (' . getEntity('user') . ')';
+
+	$team  = [];
+	$resql = $db->query($sql);
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$member = new User($db);
+			if ($member->fetch((int) $obj->rowid) <= 0) {
+				continue;
+			}
+			$team[] = [
+				'id'    => (int) $member->id,
+				'name'  => $member->getFullName($langs),
+				'job'   => (string) $member->job,
+				'photo' => dolisirh_pwa_user_photo($member),
+			];
+		}
+		$db->free($resql);
+	}
+
+	usort($team, function (array $a, array $b): int {
+		return strcasecmp($a['name'], $b['name']);
+	});
+
+	return $team;
+}
+
+/**
+ * Photo of a user, as its small thumbnail, for the list of the people a manager clocks for.
+ *
+ * @param  User   $member User
+ * @return string         Image URL, empty without photo
+ */
+function dolisirh_pwa_user_photo(User $member): string
+{
+	global $conf;
+
+	if (empty($member->photo) || empty($conf->user->dir_output)) {
+		return '';
+	}
+
+	$dir  = get_exdir(0, 0, 0, 0, $member, 'user') . 'photos/';
+	$file = $dir . getImageFileNameForSize($member->photo, '_small');
+	if (!dol_is_file($conf->user->dir_output . '/' . $file)) {
+		$file = $dir . $member->photo;
+		if (!dol_is_file($conf->user->dir_output . '/' . $file)) {
+			return '';
+		}
+	}
+
+	return DOL_URL_ROOT . '/viewimage.php?modulepart=userphoto&entity=' . ((int) $member->entity) . '&file=' . urlencode($file);
+}
+
+/**
+ * User the app clocks for: the logged in user, or one of the people of their team.
+ *
+ * @param  DoliDB    $db        Database handler
+ * @param  Translate $langs     Translation object
+ * @param  User      $user      Logged in user
+ * @param  int       $forUserId Asked user ID, 0 for the logged in user
+ * @return User|null            Null when the asked user is not in the team of the logged in user
+ */
+function dolisirh_pwa_get_acting_user(DoliDB $db, Translate $langs, User $user, int $forUserId): ?User
+{
+	if ($forUserId <= 0 || $forUserId === (int) $user->id) {
+		return $user;
+	}
+
+	if (!in_array($forUserId, array_column(dolisirh_pwa_get_team($db, $langs, $user), 'id'), true)) {
+		return null;
+	}
+
+	$actingUser = new User($db);
+	if ($actingUser->fetch($forUserId) <= 0) {
+		return null;
+	}
+
+	return $actingUser;
+}
+
+/**
+ * "Divers" project of the app: the one of the setup while it is open.
+ *
+ * @param  DoliDB       $db Database handler
+ * @return Project|null     Null when none is set or the one set is closed or deleted
+ */
+function dolisirh_pwa_fetch_misc_project(DoliDB $db): ?Project
+{
+	$projectId = getDolGlobalInt(DOLISIRH_PWA_MISC_PROJECT_CONST);
+	if ($projectId <= 0 || dolisirh_pwa_is_hr_project($projectId)) {
+		return null;
+	}
+
+	return dolisirh_pwa_fetch_project_for_time($db, $projectId);
+}
+
+/**
+ * "Divers" project of the app, created the first time someone clocks without choosing a project: public, so that
+ * everyone sees it, and kept in the setup of the module.
+ *
+ * @param  DoliDB       $db    Database handler
+ * @param  Translate    $langs Translation object
+ * @param  User         $user  Logged in user, author of the project
+ * @return Project|null        Null when it cannot be created
+ */
+function dolisirh_pwa_get_or_create_misc_project(DoliDB $db, Translate $langs, User $user): ?Project
+{
+	global $conf;
+
+	$project = dolisirh_pwa_fetch_misc_project($db);
+	if ($project !== null) {
+		return $project;
+	}
+
+	require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
+
+	$project              = new Project($db);
+	$project->title       = $langs->transnoentities('PwaMiscProjectTitle');
+	$project->description = $langs->transnoentities('PwaMiscProjectDescription');
+	$project->public      = 1;
+	$project->usage_task  = 1;
+	$project->date_c      = dol_now();
+	$project->date_start  = dol_now();
+	$project->status      = Project::STATUS_VALIDATED;
+	$project->statut      = Project::STATUS_VALIDATED;
+	$project->ref         = 'PJ' . date('ym') . '-0001';
+
+	$projectRefClass = getDolGlobalString('PROJECT_ADDON', 'mod_project_simple');
+	if (is_readable(DOL_DOCUMENT_ROOT . '/core/modules/project/' . $projectRefClass . '.php')) {
+		require_once DOL_DOCUMENT_ROOT . '/core/modules/project/' . $projectRefClass . '.php';
+		$modProject   = new $projectRefClass();
+		$project->ref = $modProject->getNextValue(null, $project);
+	}
+
+	if ($project->create($user) <= 0) {
+		dol_syslog(__FUNCTION__ . ' ' . $project->errorsToString(), LOG_ERR);
+		return null;
+	}
+
+	dolibarr_set_const($db, DOLISIRH_PWA_MISC_PROJECT_CONST, $project->id, 'integer', 0, '', $conf->entity);
+
+	return $project;
+}
+
+/**
  * Sub-directory of the DoliSIRH documents holding the medias picked before the time entry exists.
  *
  * @param  string $token Saturne upload token of the user session
@@ -780,7 +947,7 @@ function dolisirh_pwa_get_week_dates(string $dateStr): array
  *
  * @param  DoliDB    $db              Database handler
  * @param  Translate $langs           Translation object
- * @param  User      $user            Current user
+ * @param  User      $user            User the app clocks for: the logged in user or one of the people of their team
  * @param  string    $selectedDateStr Selected date (YYYY-MM-DD)
  * @param  string    $calMonthStr     Selected calendar month (YYYY-MM)
  * @return array                      Full state array for JSON / initial render
@@ -970,7 +1137,33 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 		$db->free($resProj);
 	}
 
+	// The "Divers" project takes the time clocked without choosing a project: first of the list.
+	// Before it is created, only its title is known
+	$miscProjectData = ['id' => 0, 'ref' => '', 'title' => $langs->transnoentities('PwaMiscProjectTitle'), 'photo' => ''];
+	$miscProject     = dolisirh_pwa_fetch_misc_project($db);
+	if ($miscProject !== null) {
+		$miscIndex       = array_search((int) $miscProject->id, array_column($projects, 'id'), true);
+		$miscProjectData = $miscIndex !== false ? $projects[$miscIndex] : [
+			// A draft project is not in the list of the open projects, but takes time as the HR project does
+			'id'    => (int) $miscProject->id,
+			'ref'   => (string) $miscProject->ref,
+			'title' => (string) $miscProject->title,
+			'url'   => DOL_URL_ROOT . '/projet/card.php?id=' . (int) $miscProject->id,
+			'photo' => dolisirh_pwa_project_photo($conf, (int) $miscProject->entity, (string) $miscProject->ref),
+		];
+		if ($miscIndex !== false) {
+			array_splice($projects, $miscIndex, 1);
+		}
+		array_unshift($projects, $miscProjectData);
+	}
+
 	return [
+		// Person the state is about: the logged in user, or one of the people of their team
+		'user'          => [
+			'id'   => (int) $user->id,
+			'name' => $user->getFullName($langs),
+		],
+		'misc_project'  => $miscProjectData,
 		'today'         => $todayStr,
 		// The app follows the clock of this timezone: current time, today, time elapsed of a running entry
 		'clock'         => [
