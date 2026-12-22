@@ -61,7 +61,17 @@
 		gap: 6px;
 	}
 
+	// On a phone, the company name gives its place to the title and the photo
+	.ts-header__left {
+		min-width: 0;
+	}
+
+	.ts-header__right {
+		flex-shrink: 0;
+	}
+
 	.ts-profile-badge {
+		min-width: 0;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;

@@ -80,7 +80,7 @@ if (empty($reshook)) {
  */
 
 // The manifest link comes from hookSetManifest, printed before the page head: a second one here was never read
-$title = $langs->trans('TimeSpending');
+$title = $langs->trans('PwaTimeTitle');
 
 $conf->dol_hide_topmenu  = 1;
 $conf->dol_hide_leftmenu = 1;
