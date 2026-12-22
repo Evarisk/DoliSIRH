@@ -2013,7 +2013,9 @@ window.dolisirh.pwa.selectPerson = function(userId) {
 		return;
 	}
 
+	// What was said about the previous person does not hold for the next one
 	pwa.stopping = null;
+	pwa.showMsg('');
 	var noteEl = document.getElementById('pwa-proj-note');
 	if (noteEl) {
 		noteEl.value = '';
