@@ -147,38 +147,6 @@
 		}
 	}
 
-	.ts-mode-switch {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 6px;
-	}
-
-	.ts-mode-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		padding: 9px 8px;
-		border: 1px solid #cbd5e1;
-		border-radius: 8px;
-		background: #ffffff;
-		color: #334155;
-		font-size: 13px;
-		font-weight: 600;
-		cursor: pointer;
-		transition: all 0.15s ease;
-
-		&:hover {
-			background: #f1f5f9;
-		}
-
-		&.is-active {
-			background: #313a96;
-			border-color: #313a96;
-			color: #ffffff;
-		}
-	}
-
 	.ts-hr-project-bar {
 		display: flex;
 		align-items: center;
@@ -1332,7 +1300,7 @@
 
 	.ts-btn-clock {
 		position: sticky;
-		bottom: 12px;
+		bottom: calc(var(--ts-nav-space, 0px) + 12px);
 		z-index: 30;
 		display: flex;
 		align-items: center;

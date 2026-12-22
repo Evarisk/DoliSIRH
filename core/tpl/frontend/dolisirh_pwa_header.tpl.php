@@ -19,15 +19,17 @@
  * \file    core/tpl/frontend/dolisirh_pwa_header.tpl.php
  * \ingroup dolisirh
  * \brief   Top header bar for DoliSIRH PWA pages
+ *
+ * Expects: $pwaPage, 'timespent' or 'expensereport'. The pages are reached from the bottom bar.
  */
 
 /** @var Conf $conf */
 /** @var Translate $langs */
 /** @var User $user */
+/** @var string $pwaPage */
 
 $companyName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM', 'Dolibarr');
 $moduleIcon  = dol_buildpath('/dolisirh/img/dolisirh_color.png', 1);
-$desktopUrl  = dol_buildpath('/dolisirh/view/timesheet/timesheet_page.php', 1);
 ?>
 <div class="dolisirh-pwa-header ts-header">
 	<div class="ts-header__left">
@@ -35,11 +37,8 @@ $desktopUrl  = dol_buildpath('/dolisirh/view/timesheet/timesheet_page.php', 1);
 			<img class="ts-profile-favicon" src="<?php echo dol_escape_htmltag($moduleIcon); ?>" alt="DoliSIRH">
 			<span class="ts-profile-badge__label"><?php echo dol_escape_htmltag($companyName); ?></span>
 		</span>
-		<a href="<?php echo dol_escape_htmltag($desktopUrl); ?>" class="ts-btn-icon" title="<?php echo dol_escape_htmltag($langs->trans('BackToDolibarr')); ?>">
-			<i class="fas fa-external-link-alt"></i>
-		</a>
 	</div>
-	<h1 class="ts-title"><?php echo $langs->trans('TimeSpending'); ?></h1>
+	<h1 class="ts-title"><?php echo $langs->trans($pwaPage === 'expensereport' ? 'TripsAndExpenses' : 'TimeSpending'); ?></h1>
 	<div class="ts-header__right">
 		<span class="ts-user-chip" title="<?php echo dol_escape_htmltag($user->getFullName($langs)); ?>">
 			<?php echo Form::showphoto('userphoto', $user, 0, 0, 0, 'photouserphoto userphoto', 'mini', 0, 1); ?>

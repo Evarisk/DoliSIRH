@@ -447,6 +447,23 @@ class modDoliSIRH extends DolibarrModules
             'user'     => 0,
         ];
 
+        // The same app from the expense reports menu, for the employees who do not see the DoliSIRH one: it opens on the receipts page
+        $this->menu[$r++] = [
+            'fk_menu'  => 'fk_mainmenu=hrm,fk_leftmenu=expensereport',
+            'type'     => 'left',
+            'titre'    => $langs->trans('MobileApp'),
+            'prefix'   => '<i class="fas fa-mobile-alt pictofixedwidth"></i>',
+            'mainmenu' => 'hrm',
+            'leftmenu' => 'dolisirh_pwa_expensereport',
+            'url'      => '/dolisirh/view/frontend/pwa_expensereport.php',
+            'langs'    => 'dolisirh@dolisirh',
+            'position' => 1000 + $r,
+            'enabled'  => '$conf->dolisirh->enabled && $conf->expensereport->enabled',
+            'perms'    => '$user->hasRight(\'expensereport\', \'lire\') && $user->hasRight(\'expensereport\', \'creer\')',
+            'target'   => '_blank',
+            'user'     => 0,
+        ];
+
         $this->menu[$r++] = [
             'fk_menu'  => 'fk_mainmenu=dolisirh',
             'type'     => 'left',

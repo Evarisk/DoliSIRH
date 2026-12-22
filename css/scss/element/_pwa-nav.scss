@@ -1,0 +1,70 @@
+/* Bottom bar of the DoliSIRH PWA pages, as in the other PWA of the modules: one button per screen, the current one in the module color */
+.dolisirh-pwa-body {
+	// Height of the bar, the strip of the phone under it included: what stays at the bottom of the screen goes above it
+	--ts-nav-space: calc(60px + env(safe-area-inset-bottom));
+
+	padding-bottom: var(--ts-nav-space) !important;
+
+	.dolisirh-pwa-main.ts-card {
+		min-height: calc(100vh - 52px - var(--ts-nav-space));
+	}
+}
+
+.dolisirh-pwa-nav {
+	position: fixed;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 50;
+	display: flex;
+	max-width: 520px;
+	height: var(--ts-nav-space);
+	margin: 0 auto;
+	padding-bottom: env(safe-area-inset-bottom);
+	background: #ffffff;
+	border-top: 1px solid #e2e8f0;
+	box-shadow: 0 -2px 6px -2px rgba(15, 23, 42, 0.12);
+	box-sizing: border-box;
+
+	// The link colors of the theme weigh more than one class
+	a.dolisirh-pwa-nav__item {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		color: #64748b;
+		font-size: 11px;
+		font-weight: 600;
+		white-space: nowrap;
+		text-decoration: none;
+		-webkit-tap-highlight-color: transparent;
+
+		i {
+			color: inherit;
+			font-size: 19px;
+		}
+
+		&:active {
+			background: #eef2ff;
+		}
+
+		&.is-active {
+			color: #313a96;
+
+			&::before {
+				content: "";
+				position: absolute;
+				top: 0;
+				left: 25%;
+				right: 25%;
+				height: 3px;
+				border-radius: 0 0 3px 3px;
+				background: #313a96;
+			}
+		}
+	}
+}

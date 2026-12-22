@@ -1,0 +1,499 @@
+/* Expense receipts page of the DoliSIRH PWA: same colors and shapes as the clocking tabs */
+.dolisirh-pwa-main.ts-expense {
+	&.is-dropping {
+		outline: 3px dashed #313a96;
+		outline-offset: -8px;
+	}
+
+	.ts-expense-person {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+
+		label {
+			font-size: 12px;
+			font-weight: 600;
+			color: #64748b;
+		}
+
+		// The user picker of Dolibarr, as tall and round as the fields of the page
+		.select2-container .select2-selection--single {
+			height: 44px;
+			border: 1px solid #cbd5e1;
+			border-radius: 8px;
+			background: #ffffff;
+
+			.select2-selection__rendered {
+				padding-left: 10px;
+				line-height: 42px;
+				color: #0f172a;
+				font-size: 16px;
+				font-weight: 700;
+			}
+
+			.select2-selection__arrow {
+				top: 0;
+				height: 42px;
+			}
+		}
+	}
+
+	// The month header of the clocking calendar, spaced by the page
+	.ts-cal-header.ts-expense-month {
+		margin-bottom: 0;
+
+		.ts-btn-icon {
+			width: 40px;
+			height: 40px;
+			font-size: 20px;
+		}
+	}
+
+	.ts-expense-report {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 12px;
+		background: #f8fafc;
+		border: 1px solid #e2e8f0;
+		border-radius: 12px;
+	}
+
+	.ts-expense-report__name {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+
+		label {
+			font-size: 12px;
+			font-weight: 600;
+			color: #64748b;
+		}
+	}
+
+	.ts-expense-report__label {
+		font-size: 17px;
+		font-weight: 800;
+		color: #0f172a;
+	}
+
+	// 16 px keeps iOS from zooming on the field
+	.ts-expense-report__select {
+		width: 100%;
+		min-height: 40px;
+		padding: 6px 8px;
+		border: 1px solid #cbd5e1;
+		border-radius: 8px;
+		background: #ffffff;
+		color: #0f172a;
+		font-size: 16px;
+		font-weight: 700;
+	}
+
+	.ts-expense-report__total {
+		font-size: 18px;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+		color: #313a96;
+		white-space: nowrap;
+	}
+
+	.ts-expense-report .ts-btn-icon {
+		flex-shrink: 0;
+		width: 40px;
+		height: 40px;
+		color: #313a96;
+	}
+
+	.ts-expense-missing {
+		font-size: 13px;
+		font-weight: 700;
+		color: #b91c1c;
+	}
+
+	.ts-expense-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.ts-expense-item {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		min-height: 72px;
+		padding: 8px 12px 8px 8px;
+		border: 1px solid #e2e8f0;
+		border-radius: 12px;
+		background: #ffffff;
+		color: #0f172a;
+		font-family: inherit;
+		text-align: start;
+		cursor: pointer;
+
+		&:active {
+			background: #f1f5f9;
+		}
+
+		&.is-missing {
+			border-color: #fca5a5;
+			background: #fef2f2;
+
+			.ts-expense-item__amount {
+				color: #b91c1c;
+				font-size: 13px;
+			}
+		}
+	}
+
+	.ts-expense-item__thumb {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 56px;
+		height: 56px;
+		overflow: hidden;
+		border-radius: 8px;
+		background: #f1f5f9;
+		color: #94a3b8;
+		font-size: 22px;
+
+		img {
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+		}
+	}
+
+	.ts-expense-item__text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.ts-expense-item__type {
+		font-size: 15px;
+		font-weight: 700;
+	}
+
+	.ts-expense-item__details {
+		font-size: 13px;
+		color: #64748b;
+		overflow-wrap: anywhere;
+	}
+
+	.ts-expense-item__amount {
+		flex-shrink: 0;
+		font-size: 16px;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.ts-expense-other {
+		font-size: 13px;
+		color: #64748b;
+	}
+
+	.ts-expense-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		margin: auto 0;
+		padding: 32px 20px;
+		font-size: 14px;
+		color: #64748b;
+		text-align: center;
+
+		i {
+			margin-bottom: 8px;
+			font-size: 44px;
+			color: #a5b4fc;
+		}
+	}
+
+	.ts-expense-empty__title {
+		font-size: 17px;
+		font-weight: 800;
+		color: #0f172a;
+	}
+
+	// Dropping files only exists with a mouse
+	.ts-expense-empty__drop {
+		display: none;
+
+		@media (hover: hover) and (pointer: fine) {
+			display: inline;
+		}
+	}
+
+	// At the bottom of the screen, above the bar of the pages, whatever the number of photos
+	.ts-expense-bar {
+		position: sticky;
+		bottom: var(--ts-nav-space, 0px);
+		z-index: 30;
+		display: flex;
+		gap: 10px;
+		margin: auto -14px -32px;
+		padding: 12px 14px 16px;
+		background: linear-gradient(rgba(255, 255, 255, 0), #ffffff 14px);
+
+		.ts-btn-clock {
+			position: static;
+			flex: 1;
+			width: auto;
+			min-height: 56px;
+		}
+	}
+
+	.ts-expense-bar__gallery {
+		flex: 0 0 56px;
+		min-height: 56px;
+		border: 1px solid #cbd5e1;
+		border-radius: 12px;
+		background: #ffffff;
+		color: #313a96;
+		font-size: 20px;
+		cursor: pointer;
+
+		i {
+			color: inherit;
+		}
+
+		&:active:not(:disabled) {
+			background: #eef2ff;
+		}
+
+		&:disabled {
+			opacity: 0.45;
+		}
+	}
+}
+
+/* List of the user picker, put at the end of the page by select2: eldy holds it to 70 % of nothing, 200 px */
+.dolisirh-pwa-body .select2-dropdown.ui-dialog {
+	max-width: none;
+}
+
+/* Sheet of one photo: comes from the bottom on a phone, in the middle of a wider screen */
+.dolisirh-pwa-body .ts-sheet {
+	width: 100%;
+	max-width: 520px;
+	max-height: 100dvh;
+	margin: auto auto 0;
+	padding: 0;
+	border: none;
+	border-radius: 18px 18px 0 0;
+	background: #ffffff;
+	color: #0f172a;
+
+	&::backdrop {
+		background: rgba(15, 23, 42, 0.55);
+	}
+
+	[hidden] {
+		display: none !important;
+	}
+
+	@media (min-width: 560px) {
+		margin: auto;
+		border-radius: 18px;
+	}
+
+	.ts-sheet__box {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+	}
+
+	.ts-sheet__head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.ts-sheet__title {
+		flex: 1;
+		margin: 0;
+		font-size: 17px;
+		font-weight: 800;
+		color: #0f172a;
+	}
+
+	.ts-sheet__icon {
+		width: 44px;
+		height: 44px;
+		border: none;
+		border-radius: 10px;
+		background: transparent;
+		color: #475569;
+		font-size: 18px;
+		cursor: pointer;
+
+		i {
+			color: inherit;
+		}
+
+		&.is-danger {
+			color: #dc2626;
+		}
+	}
+
+	.ts-sheet__photo {
+		display: block;
+		border-radius: 12px;
+		background: #f1f5f9;
+		text-align: center;
+
+		img {
+			display: block;
+			width: 100%;
+			height: 26dvh;
+			object-fit: contain;
+		}
+	}
+
+	.ts-sheet__fields {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.ts-sheet__row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 10px;
+	}
+
+	.ts-sheet__field {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+
+		label,
+		.ts-sheet__caption {
+			font-size: 13px;
+			font-weight: 600;
+			color: #334155;
+		}
+
+		.ts-optional {
+			font-weight: 500;
+			color: #94a3b8;
+		}
+
+		input {
+			width: 100%;
+			min-height: 46px;
+			margin: 0;
+			padding: 8px 12px;
+			border: 1px solid #cbd5e1;
+			border-radius: 10px;
+			background: #ffffff;
+			color: #0f172a;
+			font-family: inherit;
+			font-size: 16px;
+			box-sizing: border-box;
+
+			&:focus {
+				outline: none;
+				border-color: #313a96;
+				box-shadow: 0 0 0 2px rgba(49, 58, 150, 0.12);
+			}
+		}
+	}
+
+	.ts-sheet__amount {
+		position: relative;
+
+		input {
+			padding-inline-end: 34px;
+			font-size: 20px;
+			font-weight: 800;
+		}
+
+		span {
+			position: absolute;
+			inset-inline-end: 12px;
+			top: 50%;
+			transform: translateY(-50%);
+			font-size: 16px;
+			font-weight: 700;
+			color: #64748b;
+		}
+	}
+
+	.ts-sheet__types {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.ts-sheet__type {
+		min-height: 42px;
+		padding: 8px 16px;
+		border: 1px solid #cbd5e1;
+		border-radius: 999px;
+		background: #ffffff;
+		color: #334155;
+		font-size: 14px;
+		font-weight: 600;
+		cursor: pointer;
+
+		&.is-active {
+			background: #313a96;
+			border-color: #313a96;
+			color: #ffffff;
+		}
+	}
+
+	.ts-sheet__error {
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: #fee2e2;
+		color: #991b1b;
+		font-size: 14px;
+		font-weight: 600;
+	}
+
+	.ts-sheet__actions {
+		display: flex;
+		gap: 10px;
+
+		button {
+			flex: 1;
+			min-height: 50px;
+			border-radius: 12px;
+			font-size: 16px;
+			font-weight: 700;
+			cursor: pointer;
+		}
+	}
+
+	.ts-sheet__later {
+		border: 1px solid #cbd5e1;
+		background: #ffffff;
+		color: #334155;
+	}
+
+	.ts-sheet__save {
+		border: none;
+		background: #313a96;
+		color: #ffffff;
+
+		&:disabled {
+			background: #cbd5e1;
+		}
+	}
+}
