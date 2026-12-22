@@ -74,6 +74,18 @@ if ($action == 'update') {
         dolibarr_set_const($db, 'DOLISIRH_HR_PROJECT', $hrProject, 'integer', 0, '', $conf->entity);
     }
 
+    // The "Divers" project of the mobile app: emptied, a new one is created at the next time clocked without a project
+    if (GETPOSTISSET('miscProject')) {
+        $miscProject = GETPOSTINT('miscProject');
+        if ($miscProject > 0 && $miscProject === (int) getDolGlobalInt('DOLISIRH_HR_PROJECT')) {
+            setEventMessages($langs->trans('ErrorPwaMiscProjectIsHRProject'), [], 'errors');
+        } elseif ($miscProject > 0) {
+            dolibarr_set_const($db, 'DOLISIRH_PWA_MISC_PROJECT', $miscProject, 'integer', 0, '', $conf->entity);
+        } else {
+            dolibarr_del_const($db, 'DOLISIRH_PWA_MISC_PROJECT', $conf->entity);
+        }
+    }
+
     foreach ($hrProjectTasks as $hrProjectTask) {
         $hrProjectTaskID = GETPOST($hrProjectTask['name'], 'int');
         if ($hrProjectTaskID > 0) {
@@ -173,6 +185,12 @@ print '<tr class="oddeven"><td class="titlefield"><label for="hrProject">' . $la
 print img_picto('', 'project', 'class="pictofixedwidth"');
 $formproject->select_projects(-1, (GETPOSTISSET('hrProject') ? GETPOST('hrProject', 'int') : getDolGlobalInt('DOLISIRH_HR_PROJECT')), 'hrProject', 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 'maxwidth500 widthcentpercentminusx');
 print ' <a href="' . DOL_URL_ROOT . '/projet/card.php?action=create&status=1&backtopage=' . urlencode(dol_buildpath('/dolisirh/admin/project.php', 1) . '?HRProject=&#95;&#95;ID&#95;&#95;') . '"><span class="fa fa-plus-circle valignmiddle" title="' . $langs->transnoentities('AddProject') . '"></span></a>';
+print '</td></tr>';
+
+// Misc project of the mobile app.
+print '<tr class="oddeven"><td class="titlefield"><label for="miscProject">' . $form->textwithpicto($langs->transnoentities('PwaMiscProject'), $langs->transnoentities('PwaMiscProjectHelp')) . '</label></td><td>';
+print img_picto('', 'project', 'class="pictofixedwidth"');
+$formproject->select_projects(-1, (GETPOSTISSET('miscProject') ? GETPOSTINT('miscProject') : getDolGlobalInt('DOLISIRH_PWA_MISC_PROJECT')), 'miscProject', 0, 0, 1, 1, 0, 0, 0, '', 0, 0, 'maxwidth500 widthcentpercentminusx');
 print '</td></tr>';
 print '</table>';
 

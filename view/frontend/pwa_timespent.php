@@ -91,6 +91,12 @@ dolisirh_pwa_purge_temp_dirs($conf, $uploadToken);
 
 $initialState = dolisirh_pwa_get_state($db, $langs, $user, $selectedDate, $calMonth);
 
+// A manager clocks for the people of their team too, as they enter their expense reports
+$team = [
+	'me'      => ['id' => (int) $user->id, 'name' => $user->getFullName($langs), 'photo' => dolisirh_pwa_user_photo($user)],
+	'members' => dolisirh_pwa_get_team($db, $langs, $user),
+];
+
 // Same right as the working hours card for one's own working hours
 $canEditWorkingHours = $user->admin || $user->hasRight('dolisirh', 'workinghours', 'everyone') || $user->hasRight('dolisirh', 'workinghours', 'myworkinghours');
 
@@ -129,6 +135,14 @@ $labels = [
 	'presence'       => $langs->transnoentities('PwaClockPresence'),
 	'absence'        => $langs->transnoentities('PwaClockAbsence'),
 	'overlap'        => $langs->transnoentities('PwaClockOverlap', '%s'),
+	'startAction'    => $langs->transnoentities('PwaClockStartAction'),
+	'startFor'       => $langs->transnoentities('PwaClockStartFor', '%s'),
+	'forMe'          => $langs->transnoentities('PwaClockForMe'),
+	'forCaption'     => $langs->transnoentities('PwaClockFor'),
+	'forOther'       => $langs->transnoentities('PwaClockForOther'),
+	'me'             => $langs->transnoentities('PwaMe'),
+	'noPerson'       => $langs->transnoentities('PwaNoPersonFound'),
+	'miscDefault'    => $langs->transnoentities('PwaMiscProjectDefault'),
 ];
 
 $pwaPage = 'timespent';
@@ -147,25 +161,38 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 	}
 	?>
 
+	<?php if (!empty($team['members'])) : ?>
+		<!-- A manager clocks for the people of their team: every tab is then about the person chosen, shown in amber -->
+		<div id="pwa-team-bar" class="ts-team-bar">
+			<button type="button" id="pwa-team-pick" class="ts-team-pick" aria-haspopup="dialog" aria-labelledby="pwa-team-pick-caption pwa-team-pick-name">
+				<span id="pwa-team-pick-photo" class="ts-team-pick__photo" aria-hidden="true"></span>
+				<span class="ts-team-pick__text">
+					<span id="pwa-team-pick-caption" class="ts-team-pick__caption"><?php echo $langs->trans('PwaClockFor'); ?></span>
+					<span id="pwa-team-pick-name" class="ts-team-pick__name"><?php echo $langs->trans('PwaClockForMe'); ?></span>
+				</span>
+				<i class="fas fa-chevron-down" aria-hidden="true"></i>
+			</button>
+			<button type="button" id="pwa-team-reset" class="ts-team-reset" hidden><?php echo $langs->trans('PwaClockBackToMe'); ?></button>
+		</div>
+	<?php endif; ?>
+
 	<!-- Status Toast Message -->
 	<div id="pwa-status-msg" class="ts-msg" hidden></div>
 
-	<?php if (empty($initialState['has_working_hours'])) : ?>
-		<?php // Without working hours the expected time is 0, as on the timesheet: said once, with the way out ?>
-		<div id="pwa-no-working-hours" class="wpeo-notice notice-warning">
-			<div class="notice-content">
-				<div class="notice-title"><?php echo $langs->trans('PwaNoWorkingHoursTitle'); ?></div>
-				<div class="notice-subtitle">
-					<?php echo $langs->trans('PwaNoWorkingHours'); ?>
-					<?php if ($canEditWorkingHours) : ?>
-						<a href="<?php echo dol_escape_htmltag(dol_buildpath('/dolisirh/view/workinghours_card.php', 1) . '?id=' . (int) $user->id); ?>" target="_blank"><?php echo $langs->trans('PwaNoWorkingHoursEdit'); ?></a>
-					<?php else : ?>
-						<?php echo $langs->trans('PwaNoWorkingHoursAsk'); ?>
-					<?php endif; ?>
-				</div>
+	<?php // Without working hours the expected time is 0, as on the timesheet: said once, with the way out. About oneself only ?>
+	<div id="pwa-no-working-hours" class="wpeo-notice notice-warning"<?php echo empty($initialState['has_working_hours']) ? '' : ' hidden'; ?>>
+		<div class="notice-content">
+			<div class="notice-title"><?php echo $langs->trans('PwaNoWorkingHoursTitle'); ?></div>
+			<div class="notice-subtitle">
+				<?php echo $langs->trans('PwaNoWorkingHours'); ?>
+				<?php if ($canEditWorkingHours) : ?>
+					<a href="<?php echo dol_escape_htmltag(dol_buildpath('/dolisirh/view/workinghours_card.php', 1) . '?id=' . (int) $user->id); ?>" target="_blank"><?php echo $langs->trans('PwaNoWorkingHoursEdit'); ?></a>
+				<?php else : ?>
+					<?php echo $langs->trans('PwaNoWorkingHoursAsk'); ?>
+				<?php endif; ?>
 			</div>
 		</div>
-	<?php endif; ?>
+	</div>
 
 	<!-- HR Project Info & Monthly Summary (Semaine mode) -->
 	<div id="pwa-hr-top-bars">
@@ -232,7 +259,7 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 
 			<button type="button" id="pwa-btn-start" class="ts-btn-clock" disabled>
 				<i class="fas fa-play"></i>
-				<span><?php echo $langs->trans('PwaClockStartAction'); ?></span>
+				<span id="pwa-btn-start-label"><?php echo $langs->trans('PwaClockStartAction'); ?></span>
 			</button>
 		</div>
 
@@ -338,9 +365,27 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_confirm.tpl.php';
 	</div>
 </dialog>
 
+<?php if (!empty($team['members'])) : ?>
+	<!-- People a manager clocks for: themselves first, then their team -->
+	<dialog id="pwa-team-picker" class="ts-picker" aria-labelledby="pwa-team-picker-title">
+		<div class="ts-picker__box">
+			<div class="ts-picker__head">
+				<h2 id="pwa-team-picker-title" class="ts-picker__title"><?php echo $langs->trans('PwaClockFor'); ?></h2>
+				<button type="button" id="pwa-team-picker-close" class="ts-picker__icon" aria-label="<?php echo dol_escape_htmltag($langs->trans('CloseWindowShort')); ?>"><i class="fas fa-times"></i></button>
+			</div>
+			<div class="ts-picker__search">
+				<i class="fas fa-search" aria-hidden="true"></i>
+				<input type="search" id="pwa-team-picker-search" placeholder="<?php echo dol_escape_htmltag($langs->trans('PwaSearchPerson')); ?>" autocomplete="off" enterkeyhint="search" aria-controls="pwa-team-picker-list">
+			</div>
+			<ul id="pwa-team-picker-list" class="ts-picker__list"></ul>
+		</div>
+	</dialog>
+<?php endif; ?>
+
 <?php // A note holding "</script>" must not close the data element: "<\/" reads the same in JSON ?>
 <script id="dolisirh-pwa-initial-state" type="application/json"><?php echo str_replace('</', '<\/', (string) json_encode($initialState)); ?></script>
 <script id="dolisirh-pwa-labels" type="application/json"><?php echo str_replace('</', '<\/', (string) json_encode($labels)); ?></script>
+<script id="dolisirh-pwa-team" type="application/json"><?php echo str_replace('</', '<\/', (string) json_encode($team)); ?></script>
 
 <?php
 $mediaEditorModalPath = dol_buildpath('/saturne/core/tpl/medias/media_editor_modal.tpl.php', 0);

@@ -462,6 +462,19 @@ PwaExpenseSent              = Note de frais déjà envoyée : on ne peut plus y 
 PwaExpensePerson            = Salarié
 PwaExpenseBlocked           = La note de frais de cette période est déjà envoyée. Demande à ton responsable de la rouvrir.
 PwaExpenseOutOfPeriod       = La date est en dehors de la période de la note de frais
+PwaClockStartFor            = Pointer pour %s
+PwaClockFor                 = Pointer pour
+PwaClockForMe               = Moi
+PwaClockForOther            = Tu pointes pour
+PwaClockBackToMe            = Revenir à moi
+PwaMe                       = Moi
+PwaSearchPerson             = Rechercher une personne
+PwaNoPersonFound            = Aucune personne trouvée
+PwaMiscProjectTitle         = Divers
+PwaMiscProjectDescription   = Temps pointé dans l'application mobile sans choisir de projet.
+PwaMiscProjectDefault       = Projet par défaut
+PwaMiscProject              = Projet Divers de l'application mobile
+PwaMiscProjectHelp          = Prend le temps pointé dans l'application mobile sans choisir de projet. Vide, un projet « Divers » est créé au premier pointage.
 
 # Error - Erreur
 ErrorPwaEndEqualsStart      = L'heure de fin doit être différente de l'heure de début
@@ -470,3 +483,4 @@ ErrorPwaNotRunning          = Ce pointage n'est plus en cours
 ErrorPwaExpenseTooLarge     = Photo trop lourde pour ce Dolibarr
 ErrorPwaExpenseNotAPhoto    = Ce fichier n'est pas une photo
 ErrorPwaExpenseReportClosed = Cette note de frais n'est plus modifiable
+ErrorPwaMiscProjectIsHRProject = Le projet Divers ne peut pas être le projet Ressources Humaines
