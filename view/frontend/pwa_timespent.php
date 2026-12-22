@@ -32,6 +32,7 @@ if (file_exists('../dolisirh.main.inc.php')) {
 
 require_once DOL_DOCUMENT_ROOT . '/core/class/html.form.class.php';
 require_once __DIR__ . '/../../lib/dolisirh_pwa.lib.php';
+require_once __DIR__ . '/../../lib/dolisirh_pwa_nav.lib.php';
 
 /** @var Conf $conf */
 /** @var DoliDB $db */
@@ -39,7 +40,7 @@ require_once __DIR__ . '/../../lib/dolisirh_pwa.lib.php';
 /** @var Translate $langs */
 /** @var User $user */
 
-saturne_load_langs(['projects', 'users', 'dolisirh@dolisirh', 'saturne@saturne', 'medias@saturne']);
+saturne_load_langs(['projects', 'trips', 'users', 'dolisirh@dolisirh', 'saturne@saturne', 'medias@saturne']);
 
 $action        = GETPOST('action', 'aZ09');
 $subaction     = GETPOST('subaction', 'aZ09');
@@ -48,9 +49,12 @@ $calMonth      = GETPOST('cal_month', 'alphanohtml');
 
 $hookmanager->initHooks(['dolisirhpwatimespent']);
 
-// Security check
-$permissionToRead = $user->hasRight('dolisirh', 'lire') || $user->hasRight('projet', 'lire');
-saturne_check_access($permissionToRead);
+// Security check: the installed app opens here, without the clocking its first page is the expense receipts one
+if (!dolisirh_pwa_time_allowed($user) && dolisirh_pwa_expense_allowed($user)) {
+	header('Location: ' . dol_buildpath('/dolisirh/view/frontend/pwa_expensereport.php', 1));
+	exit;
+}
+saturne_check_access(dolisirh_pwa_time_allowed($user));
 
 // Isolate the medias picked before the time entry is saved, per user session
 $uploadTokenContext = 'dolisirh_pwa_timespent_' . (int) $user->id;
@@ -127,6 +131,7 @@ $labels = [
 	'overlap'        => $langs->transnoentities('PwaClockOverlap', '%s'),
 ];
 
+$pwaPage = 'timespent';
 require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 ?>
 
@@ -141,22 +146,6 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 		require_once $saturnePwaInstallTpl;
 	}
 	?>
-
-	<!-- 3-Tab Mode Switcher: Pointer / Semaine / Mensuel -->
-	<div class="ts-mode-switch" role="tablist">
-		<button type="button" id="pwa-mode-project" class="ts-mode-btn" data-mode="project" role="tab" aria-selected="false">
-			<i class="fas fa-stopwatch"></i>
-			<span><?php echo $langs->trans('PwaClockTab'); ?></span>
-		</button>
-		<button type="button" id="pwa-mode-week" class="ts-mode-btn is-active" data-mode="week" role="tab" aria-selected="true">
-			<i class="far fa-clock"></i>
-			<span><?php echo $langs->trans('Week'); ?></span>
-		</button>
-		<button type="button" id="pwa-mode-monthly" class="ts-mode-btn" data-mode="monthly" role="tab" aria-selected="false">
-			<i class="far fa-calendar-alt"></i>
-			<span><?php echo $langs->trans('Monthly'); ?></span>
-		</button>
-	</div>
 
 	<!-- Status Toast Message -->
 	<div id="pwa-status-msg" class="ts-msg" hidden></div>
@@ -329,18 +318,10 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 	</section>
 </main>
 
-<!-- Confirmation before giving up or deleting a time entry: title, text and button set by the script -->
-<dialog id="pwa-confirm" class="ts-confirm" aria-labelledby="pwa-confirm-title" aria-describedby="pwa-confirm-text">
-	<div class="ts-confirm__box">
-		<span class="ts-confirm__icon"><i class="fas fa-exclamation-triangle"></i></span>
-		<h2 id="pwa-confirm-title" class="ts-confirm__title"></h2>
-		<p id="pwa-confirm-text" class="ts-confirm__text"></p>
-		<div class="ts-confirm__actions">
-			<button type="button" id="pwa-confirm-cancel" class="ts-confirm__cancel"><?php echo $langs->trans('Cancel'); ?></button>
-			<button type="button" id="pwa-confirm-ok" class="ts-confirm__ok"></button>
-		</div>
-	</div>
-</dialog>
+<?php
+// Confirmation before giving up or deleting a time entry: title, text and button set by the script
+require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_confirm.tpl.php';
+?>
 
 <!-- Project picker: the whole screen, the search on top stays above the keyboard, the list fills the rest -->
 <dialog id="pwa-picker" class="ts-picker" aria-labelledby="pwa-picker-title">
@@ -370,6 +351,8 @@ $photoEditorModalPath = dol_buildpath('/saturne/core/tpl/medias/photo_editor_mod
 if (is_readable($photoEditorModalPath)) {
 	include $photoEditorModalPath;
 }
+
+require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_bottom_nav.tpl.php';
 
 llxFooter();
 $db->close();

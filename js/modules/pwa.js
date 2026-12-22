@@ -58,9 +58,17 @@ window.dolisirh.pwa.init = function() {
 	window.dolisirh.pwa.state = window.dolisirh.pwa.readJsonScript('dolisirh-pwa-initial-state', null);
 	window.dolisirh.pwa.labels = window.dolisirh.pwa.readJsonScript('dolisirh-pwa-labels', {});
 
-	var savedMode = window.dolisirh.pwa.storageGet('dolisirh_pwa_mode');
+	// A button of the bottom bar from another page names the tab; then it is the one kept, and the address is cleaned
+	var urlParams = new URLSearchParams(window.location.search);
+	var savedMode = urlParams.get('mode') || window.dolisirh.pwa.storageGet('dolisirh_pwa_mode');
 	if (savedMode === 'project' || savedMode === 'week' || savedMode === 'monthly') {
 		window.dolisirh.pwa.mode = savedMode;
+		window.dolisirh.pwa.storageSet('dolisirh_pwa_mode', savedMode);
+	}
+	if (urlParams.has('mode')) {
+		urlParams.delete('mode');
+		var cleanQuery = urlParams.toString();
+		window.history.replaceState(null, '', window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash);
 	}
 
 	// The first render puts the default clock times: the kept draft must not be overwritten by them
@@ -398,12 +406,16 @@ window.dolisirh.pwa.fetchState = function(selectedDate, calMonth) {
 window.dolisirh.pwa.bindEvents = function() {
 	var pwa = window.dolisirh.pwa;
 
-	// Mode tabs
+	// Tabs of the bottom bar: links to this page, switched in place, from the top of the tab
 	['project', 'week', 'monthly'].forEach(function(modeKey) {
 		var btn = document.getElementById('pwa-mode-' + modeKey);
 		if (btn) {
-			btn.addEventListener('click', function() {
-				pwa.setMode(modeKey);
+			btn.addEventListener('click', function(event) {
+				event.preventDefault();
+				if (pwa.mode !== modeKey) {
+					pwa.setMode(modeKey);
+					window.scrollTo(0, 0);
+				}
 			});
 		}
 	});
@@ -1122,7 +1134,11 @@ window.dolisirh.pwa.setMode = function(nextMode) {
 		var isActive = (m === nextMode);
 		if (btn) {
 			btn.classList.toggle('is-active', isActive);
-			btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+			if (isActive) {
+				btn.setAttribute('aria-current', 'page');
+			} else {
+				btn.removeAttribute('aria-current');
+			}
 		}
 		if (panel) {
 			panel.hidden = !isActive;
@@ -1159,7 +1175,11 @@ window.dolisirh.pwa.renderAll = function() {
 		var isActive = (m === pwa.mode);
 		if (btn) {
 			btn.classList.toggle('is-active', isActive);
-			btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+			if (isActive) {
+				btn.setAttribute('aria-current', 'page');
+			} else {
+				btn.removeAttribute('aria-current');
+			}
 		}
 		if (panel) {
 			panel.hidden = !isActive;
