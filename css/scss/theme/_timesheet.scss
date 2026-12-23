@@ -963,6 +963,12 @@
       border: 1px solid $ds-border-strong;
       border-radius: $ds-radius-sm;
       text-align: center;
+
+      &:disabled {
+        background: $ds-surface-soft;
+        color: $ds-muted;
+        cursor: not-allowed;
+      }
     }
 
     .timespent-comment {

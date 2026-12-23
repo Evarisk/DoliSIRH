@@ -84,7 +84,7 @@ window.dolisirh.timesheetClock.event = function() {
   $('#ts-clock-open-all').on('click', clock.openForAll);
   $('#ts-clock-clear').on('click', clock.clear);
   $('#ts-clock-save').on('click', clock.save);
-  $('#ts-clock-skip').on('change', clock.renderModal);
+  $('#ts-clock-skip, #ts-clock-expected').on('change', clock.renderModal);
 
   // In the window: the list of the select2 would open behind it otherwise
   if ($.fn.select2) {
@@ -203,7 +203,33 @@ window.dolisirh.timesheetClock.isFull = function(day) {
 };
 
 /**
+ * Time left to clock on a day to reach the one expected, in seconds.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @param  {HTMLElement} day Day
+ * @returns {number}
+ */
+window.dolisirh.timesheetClock.remaining = function(day) {
+  return Number(day.dataset.remaining);
+};
+
+/**
+ * Whether each day takes the time expected on it, instead of the duration typed.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @returns {boolean}
+ */
+window.dolisirh.timesheetClock.isExpectedTime = function() {
+  const clock = window.dolisirh.timesheetClock;
+
+  return document.getElementById('ts-clock-expected').checked && clock.selected().some(day => clock.remaining(day) > 0);
+};
+
+/**
  * Days the window is about to clock: the ones selected, without the full ones when the box says so.
+ * With the time expected, the days without any time left are out.
  *
  * @memberof DoliSIRH_TimeSheetClock
  *
@@ -213,6 +239,10 @@ window.dolisirh.timesheetClock.daysToClock = function() {
   const clock = window.dolisirh.timesheetClock;
   const days  = clock.selected();
   const left  = days.filter(day => !clock.isFull(day));
+
+  if (clock.isExpectedTime()) {
+    return days.filter(day => clock.remaining(day) > 0);
+  }
 
   // Only full days: they were chosen on purpose, the box is not shown
   return left.length && document.getElementById('ts-clock-skip').checked ? left : days;
@@ -365,7 +395,8 @@ window.dolisirh.timesheetClock.open = function() {
     return;
   }
 
-  document.getElementById('ts-clock-skip').checked = true;
+  document.getElementById('ts-clock-skip').checked     = true;
+  document.getElementById('ts-clock-expected').checked = false;
   clock.renderModal();
   clock.showError('');
   document.getElementById('ts-clock-modal').classList.add('modal-active');
@@ -385,11 +416,12 @@ window.dolisirh.timesheetClock.renderModal = function() {
   const days      = clock.daysToClock();
   const employees = Array.from(clock.byEmployee(days).values());
 
-  // Asked only when some of the days selected are full and others are not
-  const selected  = clock.selected();
-  const fullCount = selected.filter(clock.isFull).length;
-  const skipLine  = document.getElementById('ts-clock-skip-line');
-  skipLine.hidden = fullCount === 0 || fullCount === selected.length;
+  // Asked only when some of the days selected are full and others are not. The time expected leaves the full ones out by itself
+  const selected   = clock.selected();
+  const isExpected = clock.isExpectedTime();
+  const fullCount  = selected.filter(clock.isFull).length;
+  const skipLine   = document.getElementById('ts-clock-skip-line');
+  skipLine.hidden = isExpected || fullCount === 0 || fullCount === selected.length;
   skipLine.querySelector('span').textContent = modal.dataset.labelSkip.replace('__NB__', String(fullCount));
 
   document.getElementById('ts-clock-title').textContent = employees.length === 1
@@ -424,11 +456,22 @@ window.dolisirh.timesheetClock.renderModal = function() {
     return item;
   }));
 
+  // Not offered when no time is expected on the days selected: week-ends, full days, no working hours
+  const expectedMinutes = Math.round(selected.reduce((total, day) => total + clock.remaining(day), 0) / 60);
+  const expectedLine    = document.getElementById('ts-clock-expected-line');
+  expectedLine.hidden = expectedMinutes === 0;
+  expectedLine.querySelector('span').textContent = modal.dataset.labelExpected.replace(
+    '__TIME__',
+    String(Math.floor(expectedMinutes / 60)).padStart(2, '0') + ':' + String(expectedMinutes % 60).padStart(2, '0')
+  );
+
   // The time left to clock, when it is the same on every day
-  const remaining = Array.from(new Set(days.map(day => Number(day.dataset.remaining))));
+  const remaining = Array.from(new Set(days.map(clock.remaining)));
   const minutes   = remaining.length === 1 && remaining[0] > 0 ? Math.round(remaining[0] / 60) : 0;
   document.getElementById('ts-clock-hour').value = minutes ? Math.floor(minutes / 60) : '';
   document.getElementById('ts-clock-min').value  = minutes ? minutes % 60 : '';
+  document.getElementById('ts-clock-hour').disabled = isExpected;
+  document.getElementById('ts-clock-min').disabled  = isExpected;
 
   const full = document.getElementById('ts-clock-full');
   full.hidden = days.length !== 1;
@@ -472,8 +515,9 @@ window.dolisirh.timesheetClock.save = function() {
   const icon = save.querySelector('i');
   icon.className = 'fas fa-spinner fa-spin';
 
-  const days    = clock.daysToClock();
-  const userIds = Array.from(clock.byEmployee(days).keys());
+  const days       = clock.daysToClock();
+  const userIds    = Array.from(clock.byEmployee(days).keys());
+  const isExpected = clock.isExpectedTime();
 
   $.ajax({
     url: modal.dataset.url + '?action=clock_days&token=' + encodeURIComponent(modal.dataset.token),
@@ -481,7 +525,11 @@ window.dolisirh.timesheetClock.save = function() {
     contentType: 'application/json',
     dataType: 'json',
     data: JSON.stringify({
-      days: days.map(day => ({ user_id: Number(day.dataset.userId), date: day.dataset.date })),
+      days: days.map(day => ({
+        user_id: Number(day.dataset.userId),
+        date: day.dataset.date,
+        ...(isExpected ? { duration: clock.remaining(day) } : {})
+      })),
       target: document.getElementById('ts-clock-target').value,
       hour: Number(document.getElementById('ts-clock-hour').value) || 0,
       min: Number(document.getElementById('ts-clock-min').value) || 0,

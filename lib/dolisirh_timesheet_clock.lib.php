@@ -128,14 +128,14 @@ function timesheet_get_clock_task(DoliDB $db, Translate $langs, User $user, stri
 }
 
 /**
- * Clock the same time on several days, for one or several employees: all of them, or none when one is refused.
+ * Clock several days, for one or several employees: all of them, or none when one is refused.
  *
  * @param  DoliDB    $db       Database handler
  * @param  Translate $langs    Translation object
  * @param  User      $user     Logged in user
- * @param  array     $days     Days selected, each [user_id, date (YYYY-MM-DD)]
+ * @param  array     $days     Days selected, each [user_id, date (YYYY-MM-DD)], with its own duration in seconds if any
  * @param  string    $target   What the time is clocked on, see timesheet_get_clock_targets()
- * @param  int       $duration Duration of each day, in seconds
+ * @param  int       $duration Duration of the days without their own, in seconds
  * @param  string    $note     Comment, may be empty
  * @return array{created: int, error: string} Number of entries created, error to show when it is 0
  * @throws Exception
@@ -152,9 +152,6 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
     if (count($days) > DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS) {
         return $refuse($langs->transnoentities('TimeSheetClockTooManyDays', (string) DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS));
     }
-    if ($duration <= 0 || $duration > 86400) {
-        return $refuse($langs->transnoentities('ErrorFieldRequired', $langs->transnoentities('Duration')));
-    }
 
     // Everything is checked before anything is written. The key drops a day sent twice
     $selection = [];
@@ -164,6 +161,11 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
         $date   = is_array($day) && is_string($day['date'] ?? null) ? $day['date'] : '';
         if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts) || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
             return $refuse($langs->transnoentities('TimeSheetClockNoDay'));
+        }
+
+        $dayDuration = isset($day['duration']) ? (int) $day['duration'] : $duration;
+        if ($dayDuration <= 0 || $dayDuration > 86400) {
+            return $refuse($langs->transnoentities('ErrorFieldRequired', $langs->transnoentities('Duration')));
         }
 
         if (!isset($allowed[$userID])) {
@@ -176,7 +178,10 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
             return $refuse($langs->transnoentities('TimeSheetClockLocked', $parts[3] . '/' . $parts[2] . '/' . $parts[1]));
         }
 
-        $selection[$userID][$date] = (int) dol_mktime(12, 0, 0, (int) $parts[2], (int) $parts[3], (int) $parts[1], 'tzserver');
+        $selection[$userID][$date] = [
+            'timestamp' => (int) dol_mktime(12, 0, 0, (int) $parts[2], (int) $parts[3], (int) $parts[1], 'tzserver'),
+            'duration'  => $dayDuration
+        ];
     }
 
     $db->begin();
@@ -188,7 +193,7 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
     }
 
     $created = 0;
-    foreach ($selection as $userID => $timestamps) {
+    foreach ($selection as $userID => $userDays) {
         $employee = new User($db);
         if ($employee->fetch($userID) <= 0) {
             $db->rollback();
@@ -196,11 +201,11 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
         }
         dolisirh_pwa_ensure_contributor($db, $employee, (int) $task->fk_project, (int) $task->id);
 
-        foreach ($timestamps as $timestamp) {
-            $task->timespent_duration = $duration;
+        foreach ($userDays as $userDay) {
+            $task->timespent_duration = $userDay['duration'];
             $task->timespent_note     = $note;
             $task->timespent_fk_user  = $userID;
-            if (dolisirh_add_time_spent($task, $user, $timestamp) <= 0) {
+            if (dolisirh_add_time_spent($task, $user, $userDay['timestamp']) <= 0) {
                 $db->rollback();
                 return $refuse($task->error ?: $langs->transnoentities('Error'));
             }
