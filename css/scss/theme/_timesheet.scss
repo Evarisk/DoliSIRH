@@ -808,4 +808,210 @@
       color: #94a3b8;
     }
   }
+
+  /* The focus frame of the browser would also surround the hidden tooltip inside these links */
+  a:is(.ts-cal-day, .ts-emp-card, .ts-emp-follow):focus-visible {
+    outline: none;
+    box-shadow: $ds-ring;
+  }
+
+  /* Days selected and clocked on the timesheets page (js/modules/timesheetClock.js) */
+  .ts-emp-head .ts-emp-head-help {
+    flex: 1 1 auto;
+    text-align: left;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    color: $ds-muted;
+  }
+
+  a.ts-cal-day.is-clockable {
+    user-select: none;
+
+    &.is-selected {
+      border-color: $ds-primary-strong;
+      box-shadow: 0 0 0 2px $ds-primary-strong;
+
+      &::after {
+        content: "\2713";
+        position: absolute;
+        top: -7px;
+        right: -7px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: $ds-primary-strong;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+      }
+    }
+  }
+
+  .ts-clock-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 18px;
+    border: 1px solid $ds-border-strong;
+    border-radius: $ds-radius;
+    background: $ds-surface;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+    transform: translateX(-50%);
+    white-space: nowrap;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .ts-clock-bar__text {
+    margin-right: 6px;
+    font-weight: 700;
+    color: $ds-text;
+  }
+
+  .ts-clock-bar__btn {
+    padding: 8px 14px;
+    border: 1px solid $ds-border-strong;
+    border-radius: $ds-radius-sm;
+    background: $ds-surface;
+    color: $ds-text;
+    font-family: $ds-font;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: $ds-surface-soft;
+    }
+
+    &--primary,
+    &--primary:hover {
+      border-color: $ds-primary-strong;
+      background: $ds-primary-strong;
+      color: #ffffff;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+  }
+
+  .ts-clock-modal__title {
+    margin: 0 24px 10px 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: $ds-text;
+  }
+
+  .wpeo-modal.modal-timespent.ts-clock-modal {
+    .modal-container {
+      max-width: 460px;
+      max-height: 90vh;
+    }
+
+    .modal-content {
+      overflow-y: auto;
+
+      > .title {
+        margin-top: 14px;
+      }
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .timespent-hour,
+    .timespent-min {
+      max-width: 56px !important;
+      height: 34px;
+      padding: 4px 2px;
+      border: 1px solid $ds-border-strong;
+      border-radius: $ds-radius-sm;
+      text-align: center;
+    }
+
+    .timespent-comment {
+      display: block;
+      padding: 8px 10px;
+      border: 1px solid $ds-border-strong;
+      border-radius: $ds-radius-sm;
+      font-family: $ds-font;
+      resize: vertical;
+    }
+  }
+
+  .ts-clock-modal__days {
+    max-height: 230px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    color: $ds-text-soft;
+    font-size: 13px;
+    list-style: none;
+  }
+
+  .ts-clock-modal__employee {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+
+    & + & {
+      border-top: 1px solid $ds-border-soft;
+    }
+  }
+
+  .ts-clock-modal__name {
+    flex: 0 0 120px;
+    color: $ds-text;
+  }
+
+  .ts-clock-modal__periods {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ts-clock-modal__period {
+    padding: 3px 9px;
+    border-radius: $ds-radius-pill;
+    background: $ds-primary-soft;
+    color: $ds-primary-strong;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .ts-clock-modal__count {
+    flex: 0 0 auto;
+    color: $ds-muted;
+    white-space: nowrap;
+  }
+
+  .ts-clock-modal__full {
+    margin-right: auto;
+    font-size: 12.5px;
+  }
+
+  .ts-clock-modal__error {
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    border-radius: $ds-radius-sm;
+    background: $ds-danger-soft;
+    color: $ds-danger-text;
+    font-weight: 600;
+  }
 }

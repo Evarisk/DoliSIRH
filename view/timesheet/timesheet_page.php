@@ -39,6 +39,7 @@ require_once DOL_DOCUMENT_ROOT . '/user/class/user.class.php';
 require_once __DIR__ . '/../../lib/dolisirh_function.lib.php';
 require_once __DIR__ . '/../../lib/dolisirh_timespent.lib.php';
 require_once __DIR__ . '/../../lib/dolisirh_timesheet.lib.php';
+require_once __DIR__ . '/../../lib/dolisirh_timesheet_clock.lib.php';
 require_once __DIR__ . '/../../class/timesheet.class.php';
 require_once __DIR__ . '/../../class/workinghours.class.php';
 
@@ -61,7 +62,8 @@ $form         = new Form($db);
 $hookmanager->initHooks(['timesheetpage']);
 
 // Security check.
-$permissionToRead = $user->hasRight('dolisirh', 'timesheet', 'read');
+$permissionToRead  = $user->hasRight('dolisirh', 'timesheet', 'read');
+$permissionToClock = $user->hasRight('projet', 'time');
 saturne_check_access($permissionToRead);
 
 // Default to the latest timesheet month if year/month are not specified, otherwise current month.
@@ -99,6 +101,28 @@ if ($resHook < 0) {
     setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 }
 
+// Clock the days selected on the page, for one or several employees
+if (empty($resHook) && $action == 'clock_days') {
+    $data   = json_decode((string) file_get_contents('php://input'), true);
+    $data   = is_array($data) ? $data : [];
+    $answer = ['created' => 0, 'error' => $langs->transnoentities('NotEnoughPermissions')];
+    if ($permissionToClock) {
+        $days     = is_array($data['days'] ?? null) ? $data['days'] : [];
+        $duration = max(0, (int) ($data['hour'] ?? 0)) * 3600 + max(0, (int) ($data['min'] ?? 0)) * 60;
+        $note     = trim(dol_string_nohtmltag((string) ($data['note'] ?? ''), 0, 'UTF-8', 0, 0));
+        $answer   = timesheet_clock_days($db, $langs, $user, $days, (string) ($data['target'] ?? ''), $duration, $note);
+    }
+
+    top_httphead('application/json');
+    print json_encode([
+        'success' => $answer['created'] > 0,
+        'error'   => $answer['error'],
+        'message' => $langs->transnoentities('TimeSheetClockDone', (string) $answer['created'])
+    ]);
+    $db->close();
+    exit;
+}
+
 /*
  * View.
  */
@@ -120,6 +144,11 @@ $sqlEmp    = 'SELECT u.rowid FROM ' . MAIN_DB_PREFIX . 'user AS u';
 $sqlEmp   .= ' WHERE u.employee = 1 AND u.statut = 1';
 $sqlEmp   .= ' AND u.entity IN (' . getEntity('user') . ')';
 $sqlEmp   .= timesheet_get_readable_sql($user, 'u.rowid');
+// The rows of the employees just clocked are read again alone
+$refreshUserIDs = array_filter(array_map('intval', explode(',', GETPOST('refresh_users', 'alphanohtml'))));
+if (!empty($refreshUserIDs)) {
+    $sqlEmp .= ' AND u.rowid IN (' . implode(',', $refreshUserIDs) . ')';
+}
 $sqlEmp   .= ' ORDER BY u.lastname ASC, u.firstname ASC';
 $resEmp    = $db->query($sqlEmp);
 if ($resEmp) {
@@ -195,13 +224,19 @@ print '</div>';
 print '</div>';
 
 // Titles of the follow-up columns, at the end of the employee rows
+$canClockForEveryone = dolisirh_can_clock_for_everyone($user);
+$showClock           = $permissionToClock && ($canClockForEveryone || isset($employees[(int) $user->id]));
+
 print '<div class="ts-emp-head">';
+if ($showClock) {
+    print '<span class="ts-emp-head-help"><i class="fas fa-mouse-pointer"></i> ' . $langs->trans('TimeSheetClockHelp') . '</span>';
+}
 print '<span class="ts-emp-head-sign">' . $langs->trans('TimeSheetSignedColumn') . '</span>';
 print '<span class="ts-emp-head-sent">' . $langs->trans('TimeSheetSentColumn') . '</span>';
 print '</div>';
 
 // The employee cards take the time spent colors of the module setup, as the days bands
-print '<div class="ts-emp-list" style="' . dol_escape_htmltag(dolisirh_time_spent_color_vars()) . '">';
+print '<div class="ts-emp-list" data-year="' . $year . '" data-month="' . $month . '" style="' . dol_escape_htmltag(dolisirh_time_spent_color_vars()) . '">';
 
 foreach ($employees as $empID => $empUser) {
     $empTimeSheet = $timesheetsByUser[$empID] ?? null;
@@ -272,7 +307,11 @@ foreach ($employees as $empID => $empUser) {
         ? $empTimeSheet->ref . ' - ' . $empTimeSheet->getLibStatut(0)
         : $langs->transnoentities('NoTimeSheet');
 
-    print '<div class="ts-emp-row">';
+    // Same rule as dolisirh_can_clock_for(), the employees listed being active ones. A locked timesheet takes no more time
+    $isClockable = $permissionToClock && $empTimeSheet->status < TimeSheet::STATUS_LOCKED
+        && ($empID == $user->id || ($canClockForEveryone && empty($empUser->socid)));
+
+    print '<div class="ts-emp-row" data-user-id="' . $empID . '" data-user-name="' . dol_escape_htmltag($empFullName) . '">';
 
     // Left employee card with compact metrics and rich hover tooltip.
     print '<a class="ts-emp-card ' . $cardState . '" href="' . dol_escape_htmltag($empCardUrl) . '">';
@@ -323,7 +362,7 @@ foreach ($employees as $empID => $empUser) {
     print '</a>';
 
     // Right horizontal strip of daily calendar cards for this employee.
-    print timesheet_render_daily_calendar($empTimeSheet, $firstDayToShow, $lastDayToShow, $empWorkingHours);
+    print timesheet_render_daily_calendar($empTimeSheet, $firstDayToShow, $lastDayToShow, $empWorkingHours, $isClockable);
 
     // Follow-up of the timesheet: signatures, then the date it was made, or a button to make it when there is none
     print timesheet_render_signature_cell($empTimeSheet, $signatureStates[$empTimeSheet->id] ?? []);
@@ -337,6 +376,10 @@ foreach ($employees as $empID => $empUser) {
 }
 
 print '</div>';
+
+if ($showClock) {
+    require_once __DIR__ . '/../../core/tpl/timesheet_clock.tpl.php';
+}
 
 // End of page.
 llxFooter();
