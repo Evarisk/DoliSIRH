@@ -28,9 +28,9 @@ require_once __DIR__ . '/dolisirh_timesheet_rights.lib.php';
 require_once __DIR__ . '/../class/timesheet.class.php';
 
 /**
- * Most days clocked at once: twenty employees over a whole month.
+ * Most days clocked at once: a hundred employees over a whole month.
  */
-const DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS = 620;
+const DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS = 3100;
 
 /**
  * What the time may be clocked on: presence and absence tasks of the HR project, then the open projects.
@@ -146,8 +146,11 @@ function timesheet_clock_days(DoliDB $db, Translate $langs, User $user, array $d
         return ['created' => 0, 'error' => $error];
     };
 
-    if (empty($days) || count($days) > DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS) {
+    if (empty($days)) {
         return $refuse($langs->transnoentities('TimeSheetClockNoDay'));
+    }
+    if (count($days) > DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS) {
+        return $refuse($langs->transnoentities('TimeSheetClockTooManyDays', (string) DOLISIRH_TIMESHEET_CLOCK_MAX_DAYS));
     }
     if ($duration <= 0 || $duration > 86400) {
         return $refuse($langs->transnoentities('ErrorFieldRequired', $langs->transnoentities('Duration')));

@@ -832,21 +832,43 @@
       border-color: $ds-primary-strong;
       box-shadow: 0 0 0 2px $ds-primary-strong;
 
-      &::after {
-        content: "\2713";
-        position: absolute;
-        top: -7px;
-        right: -7px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
+      .ts-cal-check {
+        border-color: $ds-primary-strong;
         background: $ds-primary-strong;
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 700;
-        line-height: 16px;
-        text-align: center;
+
+        &::after {
+          content: "\2713";
+        }
       }
+    }
+  }
+
+  .ts-cal-check {
+    position: absolute;
+    top: -7px;
+    right: -6px;
+    z-index: 1;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid $ds-muted;
+    border-radius: 50%;
+    background: $ds-surface;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+    box-sizing: border-box;
+
+    // Wider than it looks, to be easy to aim at
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -5px;
+    }
+
+    &:hover {
+      border-color: $ds-primary-strong;
     }
   }
 
@@ -999,6 +1021,20 @@
     flex: 0 0 auto;
     color: $ds-muted;
     white-space: nowrap;
+  }
+
+  .ts-clock-modal__skip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: $ds-text;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .ts-clock-modal__full {

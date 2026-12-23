@@ -24,12 +24,16 @@
 /**
  * @var DoliDB    $db
  * @var Translate $langs
+ * @var bool      $canClockForEveryone Whether the user may clock for every employee
  */
 ?>
 
 <div class="ts-clock-bar" id="ts-clock-bar" role="status" hidden>
     <span class="ts-clock-bar__text"></span>
     <button type="button" class="ts-clock-bar__btn ts-clock-bar__btn--primary" id="ts-clock-open"><i class="fas fa-clock"></i> <?php echo $langs->trans('PwaClockStartAction'); ?></button>
+    <?php if ($canClockForEveryone) : ?>
+        <button type="button" class="ts-clock-bar__btn ts-clock-bar__btn--primary" id="ts-clock-open-all"><i class="fas fa-users"></i> <?php echo $langs->trans('TimeSheetClockForAll'); ?></button>
+    <?php endif; ?>
     <button type="button" class="ts-clock-bar__btn" id="ts-clock-clear"><?php echo $langs->trans('TimeSheetClockClear'); ?></button>
 </div>
 
@@ -40,6 +44,7 @@
      data-label-days="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockDays', '__NB__')); ?>"
      data-label-person="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockOnePerson', '__NB__')); ?>"
      data-label-people="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockPeople', '__NB__')); ?>"
+     data-label-skip="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockSkipFull', '__NB__')); ?>"
      data-label-for="<?php echo dol_escape_htmltag($langs->transnoentities('PwaClockStartFor', '__NAME__')); ?>"
      data-label-error="<?php echo dol_escape_htmltag($langs->transnoentities('PwaNetworkError')); ?>">
     <div class="modal-container wpeo-modal-event" role="dialog" aria-modal="true" aria-labelledby="ts-clock-title">
@@ -49,6 +54,7 @@
         <div class="modal-content">
             <h2 class="ts-clock-modal__title" id="ts-clock-title"></h2>
             <ul class="ts-clock-modal__days" id="ts-clock-days"></ul>
+            <label class="ts-clock-modal__skip" id="ts-clock-skip-line" hidden><input type="checkbox" id="ts-clock-skip" checked> <span></span></label>
 
             <div class="title"><strong><i class="fas fa-project-diagram"></i> <label for="ts-clock-target"><?php echo $langs->trans('TimeSheetClockTarget'); ?></label></strong></div>
             <select id="ts-clock-target" class="ts-clock-modal__target">
