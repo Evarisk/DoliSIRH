@@ -55,52 +55,53 @@ const DOLISIRH_PWA_DEFAULT_TASK_PREFIX = 'SPJ_';
 const DOLISIRH_PWA_MISC_PROJECT_CONST = 'DOLISIRH_PWA_MISC_PROJECT';
 
 /**
- * People a manager may clock for: the active users below them in the hierarchy, at every level, as the core lets a
- * manager enter the expense reports of their team. Themselves aside.
+ * People the user may clock for, themselves aside: every active employee with the right, nobody without it.
  *
  * @param  DoliDB    $db    Database handler
  * @param  Translate $langs Translation object
  * @param  User      $user  Logged in user
  * @return array            List of [id, name, job, photo], sorted by name
  */
-function dolisirh_pwa_get_team(DoliDB $db, Translate $langs, User $user): array
+function dolisirh_pwa_get_clockable_people(DoliDB $db, Translate $langs, User $user): array
 {
-	$childIds = array_diff(array_map('intval', array_values($user->getAllChildIds())), [(int) $user->id]);
-	if (empty($childIds)) {
+	if (!dolisirh_can_clock_for_everyone($user)) {
 		return [];
 	}
 
-	$sql  = 'SELECT u.rowid FROM ' . MAIN_DB_PREFIX . 'user as u';
-	$sql .= ' WHERE u.rowid IN (' . $db->sanitize(implode(',', $childIds)) . ')';
-	$sql .= ' AND u.statut = 1 AND u.entity IN (' . getEntity('user') . ')';
+	$sql  = 'SELECT u.rowid, u.entity, u.lastname, u.firstname, u.job, u.photo FROM ' . MAIN_DB_PREFIX . 'user as u';
+	$sql .= ' WHERE ' . dolisirh_clockable_people_sql() . ' AND u.rowid <> ' . ((int) $user->id);
 
-	$team  = [];
-	$resql = $db->query($sql);
+	$people = [];
+	$resql  = $db->query($sql);
 	if ($resql) {
 		while ($obj = $db->fetch_object($resql)) {
-			$member = new User($db);
-			if ($member->fetch((int) $obj->rowid) <= 0) {
-				continue;
-			}
-			$team[] = [
-				'id'    => (int) $member->id,
-				'name'  => $member->getFullName($langs),
-				'job'   => (string) $member->job,
-				'photo' => dolisirh_pwa_user_photo($member),
+			// Filled from the row: a fetch per employee would slow the opening of the app down
+			$person            = new User($db);
+			$person->id        = (int) $obj->rowid;
+			$person->entity    = (int) $obj->entity;
+			$person->lastname  = (string) $obj->lastname;
+			$person->firstname = (string) $obj->firstname;
+			$person->photo     = (string) $obj->photo;
+
+			$people[] = [
+				'id'    => $person->id,
+				'name'  => $person->getFullName($langs),
+				'job'   => (string) $obj->job,
+				'photo' => dolisirh_pwa_user_photo($person),
 			];
 		}
 		$db->free($resql);
 	}
 
-	usort($team, function (array $a, array $b): int {
+	usort($people, function (array $a, array $b): int {
 		return strcasecmp($a['name'], $b['name']);
 	});
 
-	return $team;
+	return $people;
 }
 
 /**
- * Photo of a user, as its small thumbnail, for the list of the people a manager clocks for.
+ * Photo of a user, as its small thumbnail, for the list of the people one may clock for.
  *
  * @param  User   $member User
  * @return string         Image URL, empty without photo
@@ -126,21 +127,20 @@ function dolisirh_pwa_user_photo(User $member): string
 }
 
 /**
- * User the app clocks for: the logged in user, or one of the people of their team.
+ * User the app clocks for: the logged in user, or any active employee with the right to clock for everyone.
  *
  * @param  DoliDB    $db        Database handler
- * @param  Translate $langs     Translation object
  * @param  User      $user      Logged in user
  * @param  int       $forUserId Asked user ID, 0 for the logged in user
- * @return User|null            Null when the asked user is not in the team of the logged in user
+ * @return User|null            Null when the logged in user may not clock for the asked one
  */
-function dolisirh_pwa_get_acting_user(DoliDB $db, Translate $langs, User $user, int $forUserId): ?User
+function dolisirh_pwa_get_acting_user(DoliDB $db, User $user, int $forUserId): ?User
 {
 	if ($forUserId <= 0 || $forUserId === (int) $user->id) {
 		return $user;
 	}
 
-	if (!in_array($forUserId, array_column(dolisirh_pwa_get_team($db, $langs, $user), 'id'), true)) {
+	if (!dolisirh_can_clock_for($db, $user, $forUserId)) {
 		return null;
 	}
 
@@ -947,7 +947,7 @@ function dolisirh_pwa_get_week_dates(string $dateStr): array
  *
  * @param  DoliDB    $db              Database handler
  * @param  Translate $langs           Translation object
- * @param  User      $user            User the app clocks for: the logged in user or one of the people of their team
+ * @param  User      $user            User the app clocks for: the logged in user or the employee they clock for
  * @param  string    $selectedDateStr Selected date (YYYY-MM-DD)
  * @param  string    $calMonthStr     Selected calendar month (YYYY-MM)
  * @return array                      Full state array for JSON / initial render
@@ -1158,7 +1158,7 @@ function dolisirh_pwa_get_state(DoliDB $db, Translate $langs, User $user, string
 	}
 
 	return [
-		// Person the state is about: the logged in user, or one of the people of their team
+		// Person the state is about: the logged in user, or the employee they clock for
 		'user'          => [
 			'id'   => (int) $user->id,
 			'name' => $user->getFullName($langs),

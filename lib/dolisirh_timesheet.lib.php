@@ -168,9 +168,10 @@ function dolisirh_time_spent_color_vars(): string
  * @param  int                $firstDayToShow First day of the period.
  * @param  int                $lastDayToShow  Last day of the period.
  * @param  Workinghours|array $workingHours   Working hours of the assigned user.
+ * @param  bool               $isClockable    The days may be selected and clocked on the page (js/modules/timesheetClock.js).
  * @return string                             HTML output.
  */
-function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow, int $lastDayToShow, $workingHours): string
+function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow, int $lastDayToShow, $workingHours, bool $isClockable = false): string
 {
     global $db, $langs;
 
@@ -329,7 +330,13 @@ function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow,
 
         $isTodayClass = ($dayKey === $todayStr) ? ' is-today' : '';
 
-        $out .= '<a class="ts-cal-day ' . $stateClass . $isTodayClass . '" href="' . dol_escape_htmltag($dayUrl) . '" target="_blank">';
+        $clockData = '';
+        if ($isClockable) {
+            $clockData  = ' data-user-id="' . $userID . '" data-date="' . $dayKey . '" data-remaining="' . max(0, $expectedSec - $totalDaySec) . '"';
+            $clockData .= ' data-label="' . dol_escape_htmltag(dol_strtolower($dayName) . ' ' . $ddStr . '/' . $mmStr) . '"';
+        }
+
+        $out .= '<a class="ts-cal-day ' . $stateClass . $isTodayClass . ($isClockable ? ' is-clockable' : '') . '" href="' . dol_escape_htmltag($dayUrl) . '" target="_blank"' . $clockData . '>';
         $out .= '<div class="ts-cal-day-top">';
         $out .= '<span class="ts-cal-day-name">' . dol_escape_htmltag($dayName) . '</span>';
         $out .= '<span class="ts-cal-pa-badge ' . $paClass . '">' . dol_escape_htmltag($paText) . '</span>';

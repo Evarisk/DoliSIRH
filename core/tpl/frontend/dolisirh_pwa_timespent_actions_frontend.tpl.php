@@ -98,11 +98,11 @@ if ($action == 'deleteFile' && $isOwnFilesFolder) {
 	}
 }
 
-// 2. AJAX JSON endpoints for the PWA. They work for the logged in user, or for one of the people of their team
-// when a manager clocks for them: the time, the running entry and the state are then the ones of that person
+// 2. AJAX JSON endpoints for the PWA. They work for the logged in user, or for another employee
+// with the right to clock for everyone: the time, the running entry and the state are then the ones of that person
 $actingUser = $user;
 if (in_array($action, ['pwa_get_state', 'pwa_start_clock', 'pwa_cancel_clock', 'pwa_add_timespent', 'pwa_delete_timespent'], true)) {
-	$actingUser = dolisirh_pwa_get_acting_user($db, $langs, $user, GETPOSTINT('for_user'));
+	$actingUser = dolisirh_pwa_get_acting_user($db, $user, GETPOSTINT('for_user'));
 	if ($actingUser === null) {
 		top_httphead('application/json');
 		print json_encode(['success' => false, 'error' => $langs->transnoentities('NotEnoughPermissions')]);
@@ -327,7 +327,7 @@ if ($action == 'pwa_delete_timespent') {
 		exit;
 	}
 
-	// An entry of the person the app clocks for (oneself or one of the people of one's team), or admin right
+	// An entry of the person the app clocks for (oneself or the employee one clocks for), or admin right
 	$sqlCheck  = 'SELECT rowid, fk_element, fk_user FROM ' . MAIN_DB_PREFIX . 'element_time';
 	$sqlCheck .= ' WHERE rowid = ' . (int) $timeSpentId . " AND elementtype = 'task'";
 	$resCheck  = $db->query($sqlCheck);
