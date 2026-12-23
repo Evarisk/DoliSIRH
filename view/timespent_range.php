@@ -219,7 +219,8 @@ $arrayFields                 = dol_sort_array($arrayFields, 'position');
 
 // Security check.
 $permissiontoRead = $user->hasRight('projet', 'lire');
-$permissiontoAdd  = $user->hasRight('projet', 'time');
+// The time goes to the person shown: oneself, or any employee with the right to clock for everyone
+$permissiontoAdd  = $user->hasRight('projet', 'time') && dolisirh_can_clock_for($db, $user, (int) $userTmp->id);
 
 // Security check - Protection if external user.
 saturne_check_access($permissiontoRead, $task);
@@ -246,7 +247,8 @@ if (empty($resHook)) {
         $searchCategoryArray = [];
 
         // We redefine $userTmp.
-        $userTmp = $user;
+        $userTmp         = $user;
+        $permissiontoAdd = $user->hasRight('projet', 'time');
     }
 
     if (GETPOST('button_search_x', 'alpha') || GETPOST('button_search.x', 'alpha') || GETPOST('button_search', 'alpha')) {
@@ -404,7 +406,7 @@ if (empty($resHook)) {
 
         $task->timespent_note     = $comment;
         $task->timespent_duration = ($hour * 3600) + ($min * 60);
-        $task->timespent_fk_user  = $user->id;
+        $task->timespent_fk_user  = $userTmp->id;
 
         if ($task->timespent_duration > 0) {
             // The day of the cell, the start hour read in the timezone of the core pages when given
@@ -518,6 +520,18 @@ print '</div>';
 
 print dol_get_fiche_end();
 
+// For whom the time is entered, not to mistake another person for oneself
+if ($userTmp->id > 0 && $userTmp->id != $user->id) {
+    print '<div class="wpeo-notice notice-' . ($permissiontoAdd ? 'warning' : 'info') . '" id="timespent-for-user">';
+    print '<div class="notice-content">';
+    print '<div class="notice-title">' . $langs->trans($permissiontoAdd ? 'ClockingForUser' : 'TimeSpentOfUserReadOnly') . ' ' . $userTmp->getNomUrl(-1) . '</div>';
+    if (!$permissiontoAdd) {
+        print '<div class="notice-subtitle">' . $langs->trans('TimeSpentOfUserReadOnlyHelp', $langs->transnoentities('ClockEveryoneTimeSpent')) . '</div>';
+    }
+    print '</div>';
+    print '</div>';
+}
+
 print '<div class="floatright right'. ($conf->dol_optimize_smallscreen ? ' centpercent' : '') . '">' . $nav . '</div>'; // Enter in a field runs the list search, never the "assign task" button that comes first in the form (see task.js).
 
 print '<div class="colorbacktimesheet float valignmiddle">';
@@ -545,17 +559,17 @@ print '<div class="clearboth" style="padding-bottom: 20px;"></div>';
 $isAvailable = [];
 for ($idw = 0; $idw < $daysInRange; $idw++) {
     $dayInLoop =  dolisirh_add_days($firstDayToShow, $idw);
-    $isAvailable[$dayInLoop] = dolisirh_get_day_availability($dayInLoop, $user->id);
+    $isAvailable[$dayInLoop] = dolisirh_get_day_availability($dayInLoop, (int) $userTmp->id);
 }
 
 print '<div class="' . ($conf->browser->layout == 'phone' ? 'div-table-responsive' : '') . '">';
 print '<table class="tagtable liste" id="tablelines3">';
 print '<thead style="position: sticky; top: 0; background-color: var(--colorbacklineimpair2); z-index: 1040;">';
 
-// If the user can view user other than himself.
+// If the user can view user other than himself, or clock for them.
 $moreForFilter = '<tr class="liste_titre"><td class="liste_titre" style="position: sticky; left: 0; background-color: var(--colorbacktitle1); z-index: 1100;">';
 $includeOnly   = '';
-if (!$user->hasRight('user', 'user', 'lire')) {
+if (!$user->hasRight('user', 'user', 'lire') && !dolisirh_can_clock_for_everyone($user)) {
     $includeOnly = [$user->id];
 }
 
@@ -804,18 +818,21 @@ $level = 0;
 // Show tasks lines.
 $timeSpentOnTasks = load_time_spent_on_tasks_within_range($firstDayToShow, dolisirh_add_days($lastDayOfRange, 1), $isAvailable, $userTmp->id);
 
-task_lines_within_range($j, $firstDayToShow, $lastDayOfRange, $userTmp, 0, $tasksArray, $level, $projectsRole, $tasksRole, $mine, $restrictViewForMyTask, $isAvailable, $timeSpentOnTasks, 0, $arrayFields, $extraFields); ?>
+task_lines_within_range($j, $firstDayToShow, $lastDayOfRange, $userTmp, 0, $tasksArray, $level, $projectsRole, $tasksRole, $mine, $restrictViewForMyTask, $isAvailable, $timeSpentOnTasks, 0, $arrayFields, $extraFields, !$permissiontoAdd); ?>
 
 <!-- TIMESPENT ADD MODAL -->
 <div class="timespent-add-modal">
     <div class="wpeo-modal modal-timespent" id="timespent" style="z-index: 1200;">
-        <div class="modal-container wpeo-modal-event" style="max-width: 400px; max-height: 300px;">
+        <div class="modal-container wpeo-modal-event" style="max-width: 400px; max-height: 340px;">
             <!-- Modal-Header -->
             <div class="modal-header">
                 <div class="modal-close"><i class="fas fa-times"></i></div>
             </div>
             <!-- Modal-Content -->
             <div class="modal-content">
+                <?php if ($userTmp->id != $user->id) : ?>
+                    <h2 class="ts-clock-modal__title"><?php echo $langs->trans('PwaClockStartFor', $userTmp->getFullName($langs)); ?></h2>
+                <?php endif; ?>
                 <div class="timespent-container">
                     <input type="hidden" class="timespent-taskid" value="">
                     <input type="hidden" class="timespent-timestamp" value="">

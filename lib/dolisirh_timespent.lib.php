@@ -28,6 +28,53 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 require_once __DIR__ . '/dolisirh_function.lib.php';
 
 /**
+ * Whether the user may clock for the other employees, on the computer as in the mobile app: a right of its own, the
+ * hierarchy opens nothing.
+ *
+ * @param  User $user Logged in user
+ * @return bool
+ */
+function dolisirh_can_clock_for_everyone(User $user): bool
+{
+    return (bool) $user->hasRight('dolisirh', 'timespent', 'everyone');
+}
+
+/**
+ * SQL condition keeping the people one may clock for: the active employees, as in the assignee list of a timesheet.
+ *
+ * @return string Condition on the user table aliased u, without WHERE
+ */
+function dolisirh_clockable_people_sql(): string
+{
+    return 'u.statut = 1 AND u.employee = 1 AND u.fk_soc IS NULL AND u.entity IN (' . getEntity('user') . ')';
+}
+
+/**
+ * Whether the user may clock for a given person: themselves, or any active employee with the right.
+ *
+ * @param  DoliDB $db     Database handler
+ * @param  User   $user   Logged in user
+ * @param  int    $userID Person the time is clocked for
+ * @return bool
+ */
+function dolisirh_can_clock_for(DoliDB $db, User $user, int $userID): bool
+{
+    if ($userID === (int) $user->id) {
+        return true;
+    }
+
+    if ($userID <= 0 || !dolisirh_can_clock_for_everyone($user)) {
+        return false;
+    }
+
+    $sql   = 'SELECT u.rowid FROM ' . MAIN_DB_PREFIX . 'user as u';
+    $sql  .= ' WHERE ' . dolisirh_clockable_people_sql() . ' AND u.rowid = ' . $userID;
+    $resql = $db->query($sql);
+
+    return $resql && $db->num_rows($resql) > 0;
+}
+
+/**
  * Prepare timespent pages header.
  *
  * @param  string $mode   Mode.
@@ -632,9 +679,10 @@ function get_tasks_array($userT = null, $userP = null, int $projectID = 0, int $
  * @param  int              $oldProjectForBreak     Old project id of last project break.
  * @param  array            $arrayFields            Array of additional column.
  * @param  ExtraFields|null $extraFields            Object extrafields.
+ * @param  bool             $readOnly               No time may be added, whatever the task.
  * @return array            $totalForEachDay        Array with time spent for $fuser for each day of week on tasks in $lines and subtasks.
  */
-function task_lines_within_range(int &$inc, int $timestampStart, int $timestampEnd, ?User $fuser, int $parent, array $lines, int &$level, array &$projectsRole, array &$tasksRole, int $mine, int $restrictEditForMyTask, array &$daysAvailable, array $timeSpentOnTasks, int $oldProjectForBreak = 0, array $arrayFields = [], ExtraFields $extraFields = null)
+function task_lines_within_range(int &$inc, int $timestampStart, int $timestampEnd, ?User $fuser, int $parent, array $lines, int &$level, array &$projectsRole, array &$tasksRole, int $mine, int $restrictEditForMyTask, array &$daysAvailable, array $timeSpentOnTasks, int $oldProjectForBreak = 0, array $arrayFields = [], ExtraFields $extraFields = null, bool $readOnly = false)
 {
     global $conf, $db, $langs, $user;
 
@@ -803,7 +851,7 @@ function task_lines_within_range(int &$inc, int $timestampStart, int $timestampE
                 if ($lines[$i]->public || !empty($projectsRole[$lines[$i]->fk_project]) || $user->hasRight('projet', 'all', 'creer')) {
                     $disabledTask = 0;
                 }
-                if ($restrictEditForMyTask && empty($tasksRole[$lines[$i]->id])) {
+                if ($readOnly || ($restrictEditForMyTask && empty($tasksRole[$lines[$i]->id]))) {
                     $disabledTask = 1;
                 }
 
@@ -861,7 +909,7 @@ function task_lines_within_range(int &$inc, int $timestampStart, int $timestampE
             $inc++;
             $level++;
             if ($lines[$i]->id > 0) {
-                $ret = task_lines_within_range($inc, $timestampStart, $timestampEnd, $fuser, $lines[$i]->id, ($parent == 0 ? $linesWithoutLevel0 : $lines), $level, $projectsRole, $tasksRole, $mine, $restrictEditForMyTask, $daysAvailable, $timeSpentOnTasks, $oldProjectForBreak, $arrayFields, $extraFields);
+                $ret = task_lines_within_range($inc, $timestampStart, $timestampEnd, $fuser, $lines[$i]->id, ($parent == 0 ? $linesWithoutLevel0 : $lines), $level, $projectsRole, $tasksRole, $mine, $restrictEditForMyTask, $daysAvailable, $timeSpentOnTasks, $oldProjectForBreak, $arrayFields, $extraFields, $readOnly);
                 foreach ($ret as $key => $val) {
                     $totalForEachDay[$key] += $val;
                 }

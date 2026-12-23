@@ -91,10 +91,10 @@ dolisirh_pwa_purge_temp_dirs($conf, $uploadToken);
 
 $initialState = dolisirh_pwa_get_state($db, $langs, $user, $selectedDate, $calMonth);
 
-// A manager clocks for the people of their team too, as they enter their expense reports
+// With the right to clock for everyone, the app offers every active employee
 $team = [
 	'me'      => ['id' => (int) $user->id, 'name' => $user->getFullName($langs), 'photo' => dolisirh_pwa_user_photo($user)],
-	'members' => dolisirh_pwa_get_team($db, $langs, $user),
+	'members' => dolisirh_pwa_get_clockable_people($db, $langs, $user),
 ];
 
 // Same right as the working hours card for one's own working hours
@@ -162,7 +162,7 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_header.tpl.php';
 	?>
 
 	<?php if (!empty($team['members'])) : ?>
-		<!-- A manager clocks for the people of their team: every tab is then about the person chosen, shown in amber -->
+		<!-- With the right to clock for everyone: every tab is then about the person chosen, shown in amber -->
 		<div id="pwa-team-bar" class="ts-team-bar">
 			<button type="button" id="pwa-team-pick" class="ts-team-pick" aria-haspopup="dialog" aria-labelledby="pwa-team-pick-caption pwa-team-pick-name">
 				<span id="pwa-team-pick-photo" class="ts-team-pick__photo" aria-hidden="true"></span>
@@ -366,7 +366,7 @@ require_once __DIR__ . '/../../core/tpl/frontend/dolisirh_pwa_confirm.tpl.php';
 </dialog>
 
 <?php if (!empty($team['members'])) : ?>
-	<!-- People a manager clocks for: themselves first, then their team -->
+	<!-- People one may clock for: oneself first, then the other employees -->
 	<dialog id="pwa-team-picker" class="ts-picker" aria-labelledby="pwa-team-picker-title">
 		<div class="ts-picker__box">
 			<div class="ts-picker__head">

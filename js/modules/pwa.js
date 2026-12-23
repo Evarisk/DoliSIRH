@@ -42,9 +42,9 @@ window.dolisirh.pwa = {
 	draftKey: 'dolisirh_pwa_draft',
 	// Answer of the confirmation dialog while it is open
 	confirmResolve: null,
-	// Logged in user and the people of their team they may clock for: me, members
+	// Logged in user and the employees they may clock for: me, members
 	team: null,
-	// Person of the team the app clocks for, 0 for oneself. Not kept: a reload comes back to oneself
+	// Person the app clocks for, 0 for oneself. Not kept: a reload comes back to oneself
 	forUserId: 0,
 };
 
@@ -403,7 +403,7 @@ window.dolisirh.pwa.fetchState = function(selectedDate, calMonth) {
 };
 
 /**
- * Query string naming the person of the team the app clocks for, empty for oneself.
+ * Query string naming the person the app clocks for, empty for oneself.
  *
  * @returns {string}
  */
@@ -413,7 +413,7 @@ window.dolisirh.pwa.forUserQuery = function() {
 };
 
 /**
- * Person of the team the app clocks for, null for oneself.
+ * Person the app clocks for, null for oneself.
  *
  * @returns {Object|null} Person: id, name, job, photo
  */
@@ -423,7 +423,7 @@ window.dolisirh.pwa.actingPerson = function() {
 };
 
 /**
- * Person of the team, by their id.
+ * Person one may clock for, by their id.
  *
  * @param {number} userId User ID
  * @returns {Object|null}
@@ -976,7 +976,7 @@ window.dolisirh.pwa.fieldValue = function(id, keep) {
  */
 window.dolisirh.pwa.saveDraft = function() {
 	var pwa = window.dolisirh.pwa;
-	// The draft is about oneself: clocking for someone of the team leaves it as it was
+	// The draft is about oneself: clocking for someone else leaves it as it was
 	if (!pwa.state || pwa.restoringDraft || pwa.forUserId > 0) {
 		return;
 	}
@@ -1850,7 +1850,7 @@ window.dolisirh.pwa.personPhotoHtml = function(person, className) {
 };
 
 /**
- * Show for whom the app clocks: the bar of a manager turns amber while they clock for someone of their team, and
+ * Show for whom the app clocks: the bar turns amber while one clocks for someone else, and
  * the Pointer button names that person. The working hours notice is about oneself only.
  *
  * @returns {void}
@@ -1886,7 +1886,7 @@ window.dolisirh.pwa.renderTeamBar = function() {
 };
 
 /**
- * Bind the bar of a manager: the button choosing the person, its picker, and the way back to oneself.
+ * Bind the bar of the person clocked for: the button choosing the person, its picker, and the way back to oneself.
  *
  * @returns {void}
  */
@@ -1942,7 +1942,7 @@ window.dolisirh.pwa.bindTeamEvents = function() {
 };
 
 /**
- * Open the picker of the people a manager clocks for.
+ * Open the picker of the people one may clock for.
  *
  * @returns {void}
  */
@@ -1968,7 +1968,7 @@ window.dolisirh.pwa.openTeamPicker = function() {
 };
 
 /**
- * Write the people matching the search in the picker: oneself first, then the team.
+ * Write the people matching the search in the picker: oneself first, then the others.
  *
  * @returns {void}
  */
@@ -2000,7 +2000,7 @@ window.dolisirh.pwa.renderTeamList = function() {
 };
 
 /**
- * Clock for a person of the team, or for oneself with 0: every tab reloads with their time. The entry being stopped
+ * Clock for another person, or for oneself with 0: every tab reloads with their time. The entry being stopped
  * and the comment typed were about the previous person; the project chosen stays, to clock several people on it.
  *
  * @param {number} userId User ID, 0 or one's own id for oneself

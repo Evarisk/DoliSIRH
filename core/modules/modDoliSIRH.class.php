@@ -413,6 +413,13 @@ class modDoliSIRH extends DolibarrModules
         $this->rights[$r][1] = $langs->transnoentities('ReadAllTimeSheets');
         $this->rights[$r][4] = 'timesheet';
         $this->rights[$r][5] = 'read_all';
+        $r++;
+
+        /* TIME SPENT PERMISSIONS */
+        $this->rights[$r][0] = $this->numero . sprintf('%02d', $r + 1);
+        $this->rights[$r][1] = $langs->transnoentities('ClockEveryoneTimeSpent');
+        $this->rights[$r][4] = 'timespent';
+        $this->rights[$r][5] = 'everyone';
 
         // Main menu entries to add.
         $this->menu = [];
