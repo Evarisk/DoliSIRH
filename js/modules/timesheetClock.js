@@ -18,7 +18,7 @@
  * \file    js/modules/timesheetClock.js
  * \ingroup dolisirh
  * \brief   Timesheets page: select days of one or several employees and clock them at once (core/tpl/timesheet_clock.tpl.php).
- *          Click: clock the day. Ctrl + click: add or remove a day. Shift + click: select up to the day. Escape: unselect.
+ *          Click: clock the day. Tick of the day or ctrl + click: add or remove a day. Shift + click: select up to the day. Escape: unselect.
  */
 
 /**
@@ -81,8 +81,10 @@ window.dolisirh.timesheetClock.event = function() {
   // Before Saturne, that closes the window on Escape even when only the list of the select2 is to be closed
   document.addEventListener('keydown', clock.keydown, true);
   $('#ts-clock-open').on('click', clock.open);
+  $('#ts-clock-open-all').on('click', clock.openForAll);
   $('#ts-clock-clear').on('click', clock.clear);
   $('#ts-clock-save').on('click', clock.save);
+  $('#ts-clock-skip').on('change', clock.renderModal);
 
   // In the window: the list of the select2 would open behind it otherwise
   if ($.fn.select2) {
@@ -94,7 +96,7 @@ window.dolisirh.timesheetClock.event = function() {
 };
 
 /**
- * Click on a day: alone it is clocked, with ctrl it joins or leaves the selection, with shift the selection extends to it.
+ * Click on a day: alone it is clocked, with ctrl or on its tick it joins or leaves the selection, with shift the selection extends to it.
  *
  * @memberof DoliSIRH_TimeSheetClock
  *
@@ -103,7 +105,7 @@ window.dolisirh.timesheetClock.event = function() {
  */
 window.dolisirh.timesheetClock.clickDay = function(event) {
   const clock  = window.dolisirh.timesheetClock;
-  const adding = event.ctrlKey || event.metaKey;
+  const adding = event.ctrlKey || event.metaKey || event.target.classList.contains('ts-cal-check');
 
   event.preventDefault();
   // A mouse click leaves no focus frame behind, that the next key would show. The keyboard keeps its own (detail 0)
@@ -157,6 +159,27 @@ window.dolisirh.timesheetClock.range = function(from, to) {
 };
 
 /**
+ * Extend the dates selected to every employee working on them, then open the window.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @returns {void}
+ */
+window.dolisirh.timesheetClock.openForAll = function() {
+  const clock = window.dolisirh.timesheetClock;
+  const dates = new Set(clock.selected().map(day => day.dataset.date));
+
+  document.querySelectorAll(clock.daySelector + '[data-workday="1"]').forEach(function(day) {
+    if (dates.has(day.dataset.date)) {
+      day.classList.add('is-selected');
+    }
+  });
+
+  clock.renderBar();
+  clock.open();
+};
+
+/**
  * Days selected.
  *
  * @memberof DoliSIRH_TimeSheetClock
@@ -168,16 +191,45 @@ window.dolisirh.timesheetClock.selected = function() {
 };
 
 /**
- * Days selected by employee, in the order of the page.
+ * Whether the time expected on a day is already clocked.
  *
  * @memberof DoliSIRH_TimeSheetClock
  *
+ * @param  {HTMLElement} day Day
+ * @returns {boolean}
+ */
+window.dolisirh.timesheetClock.isFull = function(day) {
+  return day.dataset.full === '1';
+};
+
+/**
+ * Days the window is about to clock: the ones selected, without the full ones when the box says so.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @returns {HTMLElement[]}
+ */
+window.dolisirh.timesheetClock.daysToClock = function() {
+  const clock = window.dolisirh.timesheetClock;
+  const days  = clock.selected();
+  const left  = days.filter(day => !clock.isFull(day));
+
+  // Only full days: they were chosen on purpose, the box is not shown
+  return left.length && document.getElementById('ts-clock-skip').checked ? left : days;
+};
+
+/**
+ * Days by employee, in the order of the page.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @param  {HTMLElement[]} days Days
  * @returns {Map<string, {name: string, days: HTMLElement[]}>}
  */
-window.dolisirh.timesheetClock.byEmployee = function() {
+window.dolisirh.timesheetClock.byEmployee = function(days) {
   const employees = new Map();
 
-  window.dolisirh.timesheetClock.selected().forEach(function(day) {
+  days.forEach(function(day) {
     if (!employees.has(day.dataset.userId)) {
       employees.set(day.dataset.userId, { name: day.closest('.ts-emp-row').dataset.userName, days: [] });
     }
@@ -226,16 +278,17 @@ window.dolisirh.timesheetClock.countLabel = function(count, one, many) {
 };
 
 /**
- * "5 days, 2 employees" of the selection.
+ * "5 days, 2 employees".
  *
  * @memberof DoliSIRH_TimeSheetClock
  *
+ * @param  {HTMLElement[]} days Days
  * @returns {string}
  */
-window.dolisirh.timesheetClock.summary = function() {
+window.dolisirh.timesheetClock.summary = function(days) {
   const clock = window.dolisirh.timesheetClock;
 
-  return clock.countLabel(clock.selected().length, 'labelDay', 'labelDays') + ', ' + clock.countLabel(clock.byEmployee().size, 'labelPerson', 'labelPeople');
+  return clock.countLabel(days.length, 'labelDay', 'labelDays') + ', ' + clock.countLabel(clock.byEmployee(days).size, 'labelPerson', 'labelPeople');
 };
 
 /**
@@ -247,9 +300,10 @@ window.dolisirh.timesheetClock.summary = function() {
  */
 window.dolisirh.timesheetClock.renderBar = function() {
   const clock = window.dolisirh.timesheetClock;
+  const days  = clock.selected();
 
-  document.getElementById('ts-clock-bar').hidden = clock.selected().length === 0;
-  document.querySelector('#ts-clock-bar .ts-clock-bar__text').textContent = clock.summary();
+  document.getElementById('ts-clock-bar').hidden = days.length === 0;
+  document.querySelector('#ts-clock-bar .ts-clock-bar__text').textContent = clock.summary(days);
 };
 
 /**
@@ -305,18 +359,42 @@ window.dolisirh.timesheetClock.keydown = function(event) {
  * @returns {void}
  */
 window.dolisirh.timesheetClock.open = function() {
-  const clock     = window.dolisirh.timesheetClock;
-  const modal     = document.getElementById('ts-clock-modal');
-  const days      = clock.selected();
-  const employees = Array.from(clock.byEmployee().values());
+  const clock = window.dolisirh.timesheetClock;
 
-  if (!days.length) {
+  if (!clock.selected().length) {
     return;
   }
 
+  document.getElementById('ts-clock-skip').checked = true;
+  clock.renderModal();
+  clock.showError('');
+  document.getElementById('ts-clock-modal').classList.add('modal-active');
+  document.getElementById('ts-clock-hour').focus();
+};
+
+/**
+ * Write in the window the days about to be clocked and their duration.
+ *
+ * @memberof DoliSIRH_TimeSheetClock
+ *
+ * @returns {void}
+ */
+window.dolisirh.timesheetClock.renderModal = function() {
+  const clock     = window.dolisirh.timesheetClock;
+  const modal     = document.getElementById('ts-clock-modal');
+  const days      = clock.daysToClock();
+  const employees = Array.from(clock.byEmployee(days).values());
+
+  // Asked only when some of the days selected are full and others are not
+  const selected  = clock.selected();
+  const fullCount = selected.filter(clock.isFull).length;
+  const skipLine  = document.getElementById('ts-clock-skip-line');
+  skipLine.hidden = fullCount === 0 || fullCount === selected.length;
+  skipLine.querySelector('span').textContent = modal.dataset.labelSkip.replace('__NB__', String(fullCount));
+
   document.getElementById('ts-clock-title').textContent = employees.length === 1
     ? modal.dataset.labelFor.replace('__NAME__', () => employees[0].name)
-    : clock.summary();
+    : clock.summary(days);
 
   // What is about to be written, person by person
   const list = document.getElementById('ts-clock-days');
@@ -355,10 +433,6 @@ window.dolisirh.timesheetClock.open = function() {
   const full = document.getElementById('ts-clock-full');
   full.hidden = days.length !== 1;
   full.href   = days[0].href;
-
-  clock.showError('');
-  modal.classList.add('modal-active');
-  document.getElementById('ts-clock-hour').focus();
 };
 
 /**
@@ -394,7 +468,12 @@ window.dolisirh.timesheetClock.save = function() {
   save.disabled = true;
   clock.showError('');
 
-  const userIds = Array.from(clock.byEmployee().keys());
+  // Many days take a few seconds
+  const icon = save.querySelector('i');
+  icon.className = 'fas fa-spinner fa-spin';
+
+  const days    = clock.daysToClock();
+  const userIds = Array.from(clock.byEmployee(days).keys());
 
   $.ajax({
     url: modal.dataset.url + '?action=clock_days&token=' + encodeURIComponent(modal.dataset.token),
@@ -402,7 +481,7 @@ window.dolisirh.timesheetClock.save = function() {
     contentType: 'application/json',
     dataType: 'json',
     data: JSON.stringify({
-      days: clock.selected().map(day => ({ user_id: Number(day.dataset.userId), date: day.dataset.date })),
+      days: days.map(day => ({ user_id: Number(day.dataset.userId), date: day.dataset.date })),
       target: document.getElementById('ts-clock-target').value,
       hour: Number(document.getElementById('ts-clock-hour').value) || 0,
       min: Number(document.getElementById('ts-clock-min').value) || 0,
@@ -424,6 +503,7 @@ window.dolisirh.timesheetClock.save = function() {
     clock.showError(modal.dataset.labelError);
   }).always(function() {
     save.disabled = false;
+    icon.className = 'fas fa-save';
   });
 };
 

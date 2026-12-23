@@ -256,6 +256,12 @@ function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow,
     $today    = dol_mktime(0, 0, 0, (int) date('m'), (int) date('d'), (int) date('Y'), 'tzserver');
     $todayStr = date('Y-m-d', $today);
 
+    // Without any working hours set, an employee works from Monday to Friday when the days are clocked for everyone
+    $hasWorkingHours = false;
+    foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $weekDay) {
+        $hasWorkingHours = $hasWorkingHours || dolisirh_working_hours_of_day($workingHours, 'workinghours_' . $weekDay) > 0;
+    }
+
     // The day states take the time spent colors of the module setup
     $out    = '<div class="ts-cal-strip" style="' . dol_escape_htmltag(dolisirh_time_spent_color_vars()) . '">';
     $cursor = $startCursor;
@@ -334,9 +340,15 @@ function timesheet_render_daily_calendar(TimeSheet $object, int $firstDayToShow,
         if ($isClockable) {
             $clockData  = ' data-user-id="' . $userID . '" data-date="' . $dayKey . '" data-remaining="' . max(0, $expectedSec - $totalDaySec) . '"';
             $clockData .= ' data-label="' . dol_escape_htmltag(dol_strtolower($dayName) . ' ' . $ddStr . '/' . $mmStr) . '"';
+            // Weekday worked by the employee, a public holiday included: its absence may be clocked for everyone
+            $isWorkday  = $hasWorkingHours ? dolisirh_working_hours_of_day($workingHours, 'workinghours_' . dol_strtolower(date('l', $cursor))) > 0 : !$isWeekEnd;
+            $clockData .= ' data-workday="' . ($isWorkday ? 1 : 0) . '" data-full="' . ($totalDaySec > 0 && $totalDaySec >= $expectedSec ? 1 : 0) . '"';
         }
 
         $out .= '<a class="ts-cal-day ' . $stateClass . $isTodayClass . ($isClockable ? ' is-clockable' : '') . '" href="' . dol_escape_htmltag($dayUrl) . '" target="_blank"' . $clockData . '>';
+        if ($isClockable) {
+            $out .= '<span class="ts-cal-check" title="' . dol_escape_htmltag($langs->transnoentities('TimeSheetClockTick')) . '"></span>';
+        }
         $out .= '<div class="ts-cal-day-top">';
         $out .= '<span class="ts-cal-day-name">' . dol_escape_htmltag($dayName) . '</span>';
         $out .= '<span class="ts-cal-pa-badge ' . $paClass . '">' . dol_escape_htmltag($paText) . '</span>';
