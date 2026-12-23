@@ -45,6 +45,7 @@
      data-label-person="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockOnePerson', '__NB__')); ?>"
      data-label-people="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockPeople', '__NB__')); ?>"
      data-label-skip="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockSkipFull', '__NB__')); ?>"
+     data-label-expected="<?php echo dol_escape_htmltag($langs->transnoentities('TimeSheetClockExpected', '__TIME__')); ?>"
      data-label-for="<?php echo dol_escape_htmltag($langs->transnoentities('PwaClockStartFor', '__NAME__')); ?>"
      data-label-error="<?php echo dol_escape_htmltag($langs->transnoentities('PwaNetworkError')); ?>">
     <div class="modal-container wpeo-modal-event" role="dialog" aria-modal="true" aria-labelledby="ts-clock-title">
@@ -72,6 +73,7 @@
                 <input type="number" id="ts-clock-hour" class="timespent-hour" placeholder="H" min="0" max="24" aria-label="<?php echo dol_escape_htmltag($langs->trans('Hours')); ?>"> :
                 <input type="number" id="ts-clock-min" class="timespent-min" placeholder="mn" min="0" max="59" aria-label="<?php echo dol_escape_htmltag($langs->trans('Minutes')); ?>">
             </div>
+            <label class="ts-clock-modal__skip" id="ts-clock-expected-line" hidden><input type="checkbox" id="ts-clock-expected"> <span></span></label>
 
             <div class="title"><strong><i class="far fa-comment-alt"></i> <label for="ts-clock-note"><?php echo $langs->trans('Comment'); ?></label></strong></div>
             <textarea id="ts-clock-note" class="timespent-comment" rows="3"></textarea>

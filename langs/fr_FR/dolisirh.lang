@@ -299,6 +299,7 @@ TimeSheetClockTooManyDays          = Trop de jours sélectionnés : %s au maximu
 TimeSheetClockTick                 = Ajouter ce jour à la sélection
 TimeSheetClockForAll               = Pointer pour tous
 TimeSheetClockSkipFull             = Ne pas pointer les jours déjà complets (%s)
+TimeSheetClockExpected             = Pointer le temps attendu par jour (total : %s)
 TimeSheetClockLocked               = La navette du %s est verrouillée : aucun temps n'a été enregistré
 TimeSheetCreate                    = Créer
 TimeSheetCreateFor                 = Créer la navette de %s pour %s
